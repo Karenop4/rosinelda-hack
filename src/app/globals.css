@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+:root {
+  /* Paleta oficial Vibe Pack / La Rosinelda (única fuente de verdad) */
+  --primary: #e81f76;
+  --primary-foreground: #ffffff;
+
+  --secondary: #6bc4e8;
+  --secondary-foreground: #14222c;
+
+  --accent: #f5ce3e;
+  --accent-foreground: #261909;
+
+  /* Neutros derivados */
+  --background: #fffdfb;
+  --foreground: #231815;
+  --card: #ffffff;
+  --card-foreground: #231815;
+  --muted: #f7f1ee;
+  --muted-foreground: #6b5a54;
+  --border: #eadfd9;
+  --input: #eadfd9;
+  --ring: #e81f76;
+  --destructive: #d92d20;
+  --destructive-foreground: #ffffff;
+  --radius: 0.75rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+}
