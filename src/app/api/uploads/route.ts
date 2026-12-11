@@ -34,10 +34,13 @@ export async function POST(request: Request) {
 
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
     const blob = await put(`rosinelda/${Date.now()}-${safeName}`, file, {
-      access: 'public',
+      access: 'private',
     });
 
-    return NextResponse.json({ url: blob.url }, { status: 201 });
+    return NextResponse.json(
+      { url: `/api/media?url=${encodeURIComponent(blob.url)}` },
+      { status: 201 },
+    );
   } catch (error) {
     return handleApiError(error);
   }

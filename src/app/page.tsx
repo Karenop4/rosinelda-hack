@@ -73,6 +73,8 @@ export default async function HomePage() {
     cfg.get('historia') ||
     'Heladería, frutería y cafetería artesanal de Ibarra desde 1988. 100 % naturales con frutas frescas.';
   const whatsapp = cfg.get('whatsapp') || '593991234567';
+  const heroImageUrl = cfg.get('hero_image_url') || null;
+  const heroVideoUrl = cfg.get('hero_video_url') || null;
   const heladoDelDia = heladoDiaRows[0] ?? null;
 
   return (
@@ -108,8 +110,21 @@ export default async function HomePage() {
             </div>
           </div>
 
-          {/* Helado del día */}
-          <div className="lg:col-span-5">
+          {/* Video promocional / Helado del día */}
+          <div className="lg:col-span-5 space-y-4">
+            {heroVideoUrl && (
+              <div className="rounded-3xl border border-border bg-card overflow-hidden shadow-md">
+                <video
+                  src={heroVideoUrl}
+                  poster={heroImageUrl ?? undefined}
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  className="w-full aspect-video object-cover"
+                />
+              </div>
+            )}
             <div className="rounded-3xl border border-border bg-card p-6 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
