@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -63,8 +62,10 @@ export function PanelSidebar({
     <div className="flex h-full flex-col justify-between bg-card border-r border-border p-4">
       <div className="space-y-6">
         <div className="flex items-center justify-between px-2">
-          <Link href="/panel" onClick={() => setOpen(false)}>
-            <Image src="/vibe/logo.svg" alt="La Rosinelda" width={155} height={42} />
+          <Link href="/panel" onClick={() => setOpen(false)} className="flex items-center gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/vibe/logo.svg" alt="La Rosinelda" className="h-11 w-auto object-contain" />
+            <span className="font-bold text-sm tracking-tight">La Rosinelda</span>
           </Link>
           <button
             type="button"
@@ -154,8 +155,10 @@ export function PanelSidebar({
     <>
       {/* Topbar móvil */}
       <div className="md:hidden flex items-center justify-between border-b border-border bg-card px-4 py-3">
-        <Link href="/panel">
-          <Image src="/vibe/logo.svg" alt="La Rosinelda" width={140} height={38} />
+        <Link href="/panel" className="flex items-center gap-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/vibe/logo.svg" alt="La Rosinelda" className="h-10 w-auto object-contain" />
+          <span className="font-bold text-sm">La Rosinelda</span>
         </Link>
         <button
           type="button"

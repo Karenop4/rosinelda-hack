@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
 import { Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
 
@@ -42,12 +41,11 @@ export default function LoginPage() {
       <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-sm space-y-6">
         <div className="flex flex-col items-center text-center space-y-2">
           <Link href="/">
-            <Image
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src="/vibe/logo.svg"
               alt="La Rosinelda"
-              width={200}
-              height={54}
-              priority
+              className="h-24 w-auto object-contain mx-auto"
             />
           </Link>
           <h1 className="text-xl font-bold tracking-tight pt-2">

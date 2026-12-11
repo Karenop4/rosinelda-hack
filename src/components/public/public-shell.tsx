@@ -1,18 +1,16 @@
 import Link from 'next/link';
-import Image from 'next/image';
 
 export function PublicShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       <header className="sticky top-0 z-40 border-b border-border bg-card/90 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <Link href="/" className="shrink-0">
-            <Image
+          <Link href="/" className="shrink-0 flex items-center gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src="/vibe/logo.svg"
               alt="La Rosinelda"
-              width={160}
-              height={44}
-              priority
+              className="h-12 w-auto object-contain"
             />
           </Link>
 
@@ -61,7 +59,12 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       <footer className="border-t border-border bg-card mt-16">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
           <div className="flex items-center gap-3">
-            <Image src="/vibe/logo.svg" alt="La Rosinelda" width={120} height={34} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/vibe/logo.svg"
+              alt="La Rosinelda"
+              className="h-10 w-auto object-contain"
+            />
             <span>· Heladería, Frutería y Cafetería desde 1988 · Ibarra, Ecuador</span>
           </div>
           <p>VibeThon 2026 · IEEE Computer Society UTN SBC</p>
