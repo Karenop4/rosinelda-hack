@@ -54,10 +54,20 @@
 
 ---
 
-## 5. Pendiente de confirmar (Vibe Pack)
-Al momento del inventario **no se encontraron en la carpeta** los archivos del **Vibe Pack**:
-- [ ] **Logotipo SVG** del Vibe Pack (para `public/vibe/`).
-- [ ] **Paleta de 3 colores HEX** del Vibe Pack (para variables CSS en `globals.css`).
-- [ ] **Micro-animación o componente obligatorio** del Vibe Pack (para `src/components/vibe/`).
+## 5. Guía Visual y Vibe Pack (`Rosinelda /rosinelda_logo_Color/`)
+| Archivo | Descripción | Uso en el proyecto |
+|---|---|---|
+| `Guía visual · La Rosinelda.pdf` | Guía visual oficial con los 7 colores HEX del logo y lineamientos tipográficos. | Definición exacta de variables CSS en `src/app/globals.css` y fuente `Open Sans`. |
+| `rosinelda_logo_Color.svg` | Logotipo oficial a color en formato SVG. | Copiado a `public/vibe/logo.svg` y usado en sitio público, login, sidebar y comprobante impreso. |
+| `MyriadPro-Bold.otf` | Tipografía de marca (licencia comercial Adobe). | Según la guía visual, se usa `Open Sans` como respaldo web oficial en `src/app/layout.tsx`. |
 
-> **Nota sobre Git:** La carpeta `Rosinelda /` contiene videos y fotos pesadas. Se recomienda agregarla a `.gitignore` (o no commitear los binarios pesados) y subir únicamente las imágenes optimizadas necesarias a Vercel Blob mediante el seed.
+### Paleta oficial de 7 colores (Guía Visual)
+- **Marrón principal:** `#61340E` — Títulos, textos y banner (`--foreground`)
+- **Marrón claro:** `#875C38` — Detalles y texto secundario (`--muted-foreground`)
+- **Beige:** `#D9C090` — Fondos suaves, bordes y tarjetas (`--border`, `--input`)
+- **Rojo:** `#BB1F34` — Botones y llamadas a la acción (`--primary`)
+- **Amarillo:** `#FBD356` — Resaltados y promociones (`--accent`)
+- **Celeste:** `#7DCBE3` — Fondos y detalles frescos (`--secondary`)
+- **Blanco crema:** `#FFFFFF` — Fondo principal y tarjetas (`--background`, `--card`)
+
+> **Nota sobre Git:** La carpeta `Rosinelda /` contiene videos y fotos pesadas. Se mantiene excluida en `.gitignore` y únicamente los recursos livianos necesarios (`public/vibe/logo.svg`) forman parte del repositorio.

@@ -1,28 +1,36 @@
 @import "tailwindcss";
 
 :root {
-  /* Paleta oficial Vibe Pack / La Rosinelda (única fuente de verdad) */
-  --primary: #e81f76;
-  --primary-foreground: #ffffff;
+  /* Paleta oficial Guía Visual · La Rosinelda (7 colores HEX exactos) */
+  --rosinelda-marron: #61340e;
+  --rosinelda-marron-claro: #875c38;
+  --rosinelda-beige: #d9c090;
+  --rosinelda-rojo: #bb1f34;
+  --rosinelda-amarillo: #fbd356;
+  --rosinelda-celeste: #7dcbe3;
+  --rosinelda-blanco: #ffffff;
 
-  --secondary: #6bc4e8;
-  --secondary-foreground: #14222c;
+  /* Tokens semánticos mapeados a la paleta oficial */
+  --primary: var(--rosinelda-rojo);
+  --primary-foreground: var(--rosinelda-blanco);
 
-  --accent: #f5ce3e;
-  --accent-foreground: #261909;
+  --secondary: var(--rosinelda-celeste);
+  --secondary-foreground: var(--rosinelda-marron);
 
-  /* Neutros derivados */
-  --background: #fffdfb;
-  --foreground: #231815;
-  --card: #ffffff;
-  --card-foreground: #231815;
-  --muted: #f7f1ee;
-  --muted-foreground: #6b5a54;
-  --border: #eadfd9;
-  --input: #eadfd9;
-  --ring: #e81f76;
-  --destructive: #d92d20;
-  --destructive-foreground: #ffffff;
+  --accent: var(--rosinelda-amarillo);
+  --accent-foreground: var(--rosinelda-marron);
+
+  --background: var(--rosinelda-blanco);
+  --foreground: var(--rosinelda-marron);
+  --card: var(--rosinelda-blanco);
+  --card-foreground: var(--rosinelda-marron);
+  --muted: #f7f1e6;
+  --muted-foreground: var(--rosinelda-marron-claro);
+  --border: var(--rosinelda-beige);
+  --input: var(--rosinelda-beige);
+  --ring: var(--rosinelda-rojo);
+  --destructive: var(--rosinelda-rojo);
+  --destructive-foreground: var(--rosinelda-blanco);
   --radius: 0.75rem;
 }
 
@@ -44,14 +52,14 @@
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-open-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-open-sans), system-ui, -apple-system, sans-serif;
 }
 
 @media print {
