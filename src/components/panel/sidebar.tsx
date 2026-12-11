@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { SessionPayload } from '@/server/auth/session';
 import { cn } from '@/lib/utils';
+import { VibeScoopBadge } from '@/components/vibe/vibe-scoop-badge';
 
 interface NavItem {
   href: string;
@@ -73,6 +74,10 @@ export function PanelSidebar({
           >
             <X className="h-5 w-5" />
           </button>
+        </div>
+
+        <div className="px-1">
+          <VibeScoopBadge compact className="w-full justify-center" />
         </div>
 
         <nav className="space-y-1" aria-label="Navegación principal">

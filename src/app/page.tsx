@@ -13,6 +13,7 @@ import {
 import { formatearDinero, precioConIvaCentavos } from '@/lib/money';
 import { getGuayaquilDayRangeUtc } from '@/server/lib/time';
 import { PublicShell } from '@/components/public/public-shell';
+import { VibeScoopBadge } from '@/components/vibe/vibe-scoop-badge';
 
 export const dynamic = 'force-dynamic';
 
@@ -80,10 +81,7 @@ export default async function HomePage() {
       <section className="relative overflow-hidden bg-gradient-to-br from-primary/10 via-background to-secondary/15 border-b border-border">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 md:py-24 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-7 space-y-6">
-            <span className="inline-flex items-center gap-2 rounded-full bg-accent/40 px-4 py-1.5 text-xs font-bold text-accent-foreground">
-              <Sparkles className="h-3.5 w-3.5" />
-              Ibarra, Imbabura · Tradición desde 1988
-            </span>
+            <VibeScoopBadge />
             <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight leading-tight">
               Helados artesanales <span className="text-primary">100 % naturales</span>
             </h1>
