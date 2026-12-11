@@ -18,13 +18,16 @@ import {
   UserPlus,
   X,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react';
 import { calcularTotales, formatearDinero, type DescuentoInput } from '@/lib/money';
+import { IceCreamBuilderModal } from './ice-cream-builder';
 
 interface Producto {
   id: number;
   categoriaId: number;
   categoriaNombre: string;
+  categoriaTipo?: string;
   nombre: string;
   precioCentavos: number;
   imagenUrl: string | null;
@@ -76,6 +79,7 @@ export function PosTerminal() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [checkoutId, setCheckoutId] = useState<string>(() => newCheckoutId());
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [builderOpen, setBuilderOpen] = useState(false);
 
   // Descuento
   const [descTipo, setDescTipo] = useState<'ninguno' | 'porcentaje' | 'monto'>('ninguno');
@@ -477,14 +481,24 @@ export function PosTerminal() {
             Precios en vivo desde Turso · IVA vigente {(ivaBp / 100).toFixed(0)}%
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => loadPosData()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-muted cursor-pointer"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Actualizar
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setBuilderOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-bold text-accent-foreground shadow-xs hover:opacity-90 cursor-pointer"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Armar Helado
+          </button>
+          <button
+            type="button"
+            onClick={() => loadPosData()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-muted cursor-pointer"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Actualizar
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -838,6 +852,22 @@ export function PosTerminal() {
           </div>
         </div>
       )}
+
+      {/* Constructor de helado paso a paso */}
+      <IceCreamBuilderModal
+        open={builderOpen}
+        onClose={() => setBuilderOpen(false)}
+        productos={productos}
+        ivaBp={ivaBp}
+        onAddItems={(items) => {
+          for (const item of items) {
+            for (let i = 0; i < item.cantidad; i++) {
+              addToCart(item.producto);
+            }
+          }
+          toast.success('Helado personalizado agregado al pedido.');
+        }}
+      />
 
       {/* Modal Nuevo Cliente */}
       {newClientModal && (
