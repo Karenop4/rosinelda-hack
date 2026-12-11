@@ -1,0 +1,900 @@
+'use client';
+
+import { useEffect, useState, useCallback, useMemo } from 'react';
+import Link from 'next/link';
+import { toast } from 'sonner';
+import {
+  ShoppingCart,
+  Search,
+  Plus,
+  Minus,
+  Trash2,
+  CreditCard,
+  Banknote,
+  ArrowLeftRight,
+  CheckCircle2,
+  Printer,
+  RotateCcw,
+  UserPlus,
+  X,
+  RefreshCw,
+} from 'lucide-react';
+import { calcularTotales, formatearDinero, type DescuentoInput } from '@/lib/money';
+
+interface Producto {
+  id: number;
+  categoriaId: number;
+  categoriaNombre: string;
+  nombre: string;
+  precioCentavos: number;
+  imagenUrl: string | null;
+  activo: number;
+  disponible: boolean;
+}
+
+interface Categoria {
+  id: number;
+  nombre: string;
+}
+
+interface Cliente {
+  id: number;
+  tipoIdentificacion: 'cedula' | 'ruc' | 'consumidor_final';
+  identificacion: string;
+  nombre: string;
+}
+
+interface CartItem {
+  producto: Producto;
+  cantidad: number;
+}
+
+interface SaleResult {
+  venta: { id: number; totalCentavos: number; formaPago: string };
+  factura: { id: number; numero: string };
+  vueltoCentavos: number;
+}
+
+function newCheckoutId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID();
+  }
+  return `chk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function PosTerminal() {
+  const [productos, setProductos] = useState<Producto[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [ivaBp, setIvaBp] = useState<number>(1500);
+  const [loading, setLoading] = useState(true);
+
+  const [search, setSearch] = useState('');
+  const [catFilter, setCatFilter] = useState<number | 'all'>('all');
+
+  // Carrito
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [checkoutId, setCheckoutId] = useState<string>(() => newCheckoutId());
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
+
+  // Descuento
+  const [descTipo, setDescTipo] = useState<'ninguno' | 'porcentaje' | 'monto'>('ninguno');
+  const [descValor, setDescValor] = useState('');
+
+  // Cliente
+  const [selectedClienteId, setSelectedClienteId] = useState<number | undefined>(undefined);
+  const [newClientModal, setNewClientModal] = useState(false);
+  const [cliTipo, setCliTipo] = useState<'cedula' | 'ruc'>('cedula');
+  const [cliIdent, setCliIdent] = useState('');
+  const [cliNombre, setCliNombre] = useState('');
+
+  // Cobro
+  const [payModalOpen, setPayModalOpen] = useState(false);
+  const [payMethod, setPayMethod] = useState<'efectivo' | 'tarjeta' | 'transferencia'>('efectivo');
+  const [montoRecibidoUsd, setMontoRecibidoUsd] = useState('');
+  const [tarjetaUltimos4, setTarjetaUltimos4] = useState('');
+  const [referencia, setReferencia] = useState('');
+  const [processing, setProcessing] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [saleResult, setSaleResult] = useState<SaleResult | null>(null);
+
+  const loadPosData = useCallback(async () => {
+    try {
+      const [pRes, cRes, cliRes, cfgRes] = await Promise.all([
+        fetch('/api/productos', { cache: 'no-store' }),
+        fetch('/api/categorias', { cache: 'no-store' }),
+        fetch('/api/clientes', { cache: 'no-store' }),
+        fetch('/api/configuracion', { cache: 'no-store' }),
+      ]);
+      const [pData, cData, cliData, cfgData] = await Promise.all([
+        pRes.json(),
+        cRes.json(),
+        cliRes.json(),
+        cfgRes.json(),
+      ]);
+
+      const activeProds: Producto[] = (pData.productos ?? []).filter(
+        (p: Producto) => p.activo === 1,
+      );
+      setProductos(activeProds);
+      setCategorias(cData.categorias ?? []);
+      setClientes(cliData.clientes ?? []);
+      const loadedIva = Number(cfgData?.configuracion?.iva_bp ?? '1500');
+      if (Number.isFinite(loadedIva)) setIvaBp(loadedIva);
+
+      // Sincronizar precios en carrito si cambiaron en el catálogo
+      setCart((prev) =>
+        prev.map((item) => {
+          const fresh = activeProds.find((p) => p.id === item.producto.id);
+          return fresh ? { ...item, producto: fresh } : item;
+        }),
+      );
+    } catch {
+      toast.error('No se pudo cargar el punto de venta.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPosData();
+    const onFocus = () => loadPosData();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [loadPosData]);
+
+  const descuentoInput: DescuentoInput = useMemo(() => {
+    const num = Number(descValor.replace(',', '.'));
+    if (!Number.isFinite(num) || num <= 0 || descTipo === 'ninguno') {
+      return { tipo: 'ninguno' };
+    }
+    if (descTipo === 'porcentaje') {
+      return { tipo: 'porcentaje', valorBp: Math.min(10000, Math.round(num * 100)) };
+    }
+    return { tipo: 'monto', valorCentavos: Math.round(num * 100) };
+  }, [descTipo, descValor]);
+
+  const totales = useMemo(
+    () =>
+      calcularTotales(
+        cart.map((i) => ({
+          precioUnitarioCentavos: i.producto.precioCentavos,
+          cantidad: i.cantidad,
+        })),
+        descuentoInput,
+        ivaBp,
+      ),
+    [cart, descuentoInput, ivaBp],
+  );
+
+  function addToCart(prod: Producto) {
+    if (!prod.disponible) return;
+    setCart((prev) => {
+      const idx = prev.findIndex((i) => i.producto.id === prod.id);
+      if (idx >= 0) {
+        return prev.map((item, i) =>
+          i === idx ? { ...item, cantidad: item.cantidad + 1 } : item,
+        );
+      }
+      return [...prev, { producto: prod, cantidad: 1 }];
+    });
+  }
+
+  function updateQty(productoId: number, delta: number) {
+    setCart((prev) =>
+      prev
+        .map((item) =>
+          item.producto.id === productoId
+            ? { ...item, cantidad: item.cantidad + delta }
+            : item,
+        )
+        .filter((item) => item.cantidad > 0),
+    );
+  }
+
+  function resetSale() {
+    setCart([]);
+    setDescTipo('ninguno');
+    setDescValor('');
+    setSelectedClienteId(undefined);
+    setMontoRecibidoUsd('');
+    setTarjetaUltimos4('');
+    setReferencia('');
+    setPayError(null);
+    setSaleResult(null);
+    setPayModalOpen(false);
+    setCheckoutId(newCheckoutId());
+    loadPosData();
+  }
+
+  async function handleCreateCliente(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch('/api/clientes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tipoIdentificacion: cliTipo,
+        identificacion: cliIdent,
+        nombre: cliNombre,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error(data?.error?.message || 'No se pudo registrar el cliente.');
+      return;
+    }
+    toast.success('Cliente registrado.');
+    setClientes((prev) => [...prev, data.cliente]);
+    setSelectedClienteId(data.cliente.id);
+    setCliIdent('');
+    setCliNombre('');
+    setNewClientModal(false);
+  }
+
+  async function handleCheckout(e: React.FormEvent) {
+    e.preventDefault();
+    if (cart.length === 0 || processing) return;
+    setPayError(null);
+    setProcessing(true);
+
+    try {
+      const pago =
+        payMethod === 'efectivo'
+          ? {
+              metodo: 'efectivo' as const,
+              montoRecibidoCentavos: Math.round(
+                Number(montoRecibidoUsd.replace(',', '.')) * 100,
+              ),
+            }
+          : payMethod === 'tarjeta'
+            ? { metodo: 'tarjeta' as const, tarjetaUltimos4: tarjetaUltimos4.trim() }
+            : { metodo: 'transferencia' as const, referencia: referencia.trim() };
+
+      const res = await fetch('/api/ventas/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          checkoutId,
+          clienteId: selectedClienteId,
+          lineas: cart.map((i) => ({
+            productoId: i.producto.id,
+            cantidad: i.cantidad,
+          })),
+          descuento: descuentoInput,
+          pago,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data?.error?.message || 'No se pudo completar la venta.';
+        setPayError(msg);
+        toast.error(msg);
+        // Si fue rechazado, generamos un nuevo checkoutId para el reintento
+        if (res.status === 402) {
+          setCheckoutId(newCheckoutId());
+        }
+        return;
+      }
+
+      setSaleResult({
+        venta: data.venta,
+        factura: data.factura,
+        vueltoCentavos: data.vueltoCentavos ?? 0,
+      });
+      toast.success(`Venta completada · Factura ${data.factura.numero}`);
+      loadPosData();
+    } catch {
+      setPayError('Error de conexión al procesar el cobro.');
+      toast.error('Error de conexión al procesar el cobro.');
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  const filteredProducts = productos.filter((p) => {
+    const matchCat = catFilter === 'all' || p.categoriaId === catFilter;
+    const matchSearch = p.nombre.toLowerCase().includes(search.toLowerCase());
+    return matchCat && matchSearch;
+  });
+
+  const recibidoCentavos = Math.round(
+    (Number(montoRecibidoUsd.replace(',', '.')) || 0) * 100,
+  );
+  const vueltoPreview = Math.max(0, recibidoCentavos - totales.totalCentavos);
+
+  const cartPanel = (
+    <div className="flex flex-col h-full bg-card border border-border rounded-2xl overflow-hidden">
+      <div className="p-4 border-b border-border flex items-center justify-between">
+        <h2 className="font-bold flex items-center gap-2">
+          <ShoppingCart className="h-4 w-4 text-primary" />
+          Pedido actual ({cart.reduce((a, b) => a + b.cantidad, 0)})
+        </h2>
+        {cart.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setCart([])}
+            className="text-xs text-muted-foreground hover:text-destructive cursor-pointer"
+          >
+            Vaciar
+          </button>
+        )}
+      </div>
+
+      {/* Selector de cliente */}
+      <div className="px-4 py-3 border-b border-border bg-muted/40 flex items-center gap-2">
+        <select
+          aria-label="Cliente"
+          value={selectedClienteId ?? ''}
+          onChange={(e) =>
+            setSelectedClienteId(e.target.value ? Number(e.target.value) : undefined)
+          }
+          className="flex-1 rounded-xl border border-input bg-background px-2.5 py-2 text-xs"
+        >
+          <option value="">Consumidor final (9999999999999)</option>
+          {clientes
+            .filter((c) => c.identificacion !== '9999999999999')
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nombre} ({c.identificacion})
+              </option>
+            ))}
+        </select>
+        <button
+          type="button"
+          onClick={() => setNewClientModal(true)}
+          className="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-border bg-card hover:bg-muted cursor-pointer"
+          title="Nuevo cliente"
+          aria-label="Nuevo cliente"
+        >
+          <UserPlus className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Líneas */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-2.5 min-h-[160px]">
+        {cart.length === 0 ? (
+          <p className="text-center text-sm text-muted-foreground py-8">
+            Toca un producto para agregarlo al pedido.
+          </p>
+        ) : (
+          cart.map((item) => (
+            <div
+              key={item.producto.id}
+              className="flex items-center justify-between gap-2 rounded-xl border border-border p-2.5"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium truncate">{item.producto.nombre}</p>
+                <p className="text-xs text-muted-foreground">
+                  {formatearDinero(item.producto.precioCentavos)} c/u
+                </p>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => updateQty(item.producto.id, -1)}
+                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-border hover:bg-muted cursor-pointer"
+                  aria-label="Disminuir cantidad"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <span className="w-7 text-center text-sm font-semibold">
+                  {item.cantidad}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateQty(item.producto.id, 1)}
+                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-border hover:bg-muted cursor-pointer"
+                  aria-label="Aumentar cantidad"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateQty(item.producto.id, -item.cantidad)}
+                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-destructive hover:bg-destructive/10 cursor-pointer"
+                  aria-label="Quitar producto"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Descuento y totales */}
+      <div className="border-t border-border p-4 space-y-3 bg-muted/20">
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Tipo de descuento"
+            value={descTipo}
+            onChange={(e) =>
+              setDescTipo(e.target.value as 'ninguno' | 'porcentaje' | 'monto')
+            }
+            className="rounded-xl border border-input bg-background px-2.5 py-2 text-xs"
+          >
+            <option value="ninguno">Sin descuento</option>
+            <option value="porcentaje">Descuento %</option>
+            <option value="monto">Descuento $</option>
+          </select>
+          {descTipo !== 'ninguno' && (
+            <input
+              type="number"
+              min="0"
+              step={descTipo === 'porcentaje' ? '1' : '0.01'}
+              value={descValor}
+              onChange={(e) => setDescValor(e.target.value)}
+              placeholder={descTipo === 'porcentaje' ? 'Ej. 10' : 'Ej. 0.50'}
+              className="flex-1 rounded-xl border border-input bg-background px-3 py-2 text-xs"
+            />
+          )}
+        </div>
+
+        <div className="space-y-1 text-sm" aria-live="polite">
+          <div className="flex justify-between text-muted-foreground">
+            <span>Subtotal</span>
+            <span>{formatearDinero(totales.subtotalCentavos)}</span>
+          </div>
+          {totales.descuentoCentavos > 0 && (
+            <div className="flex justify-between text-emerald-700">
+              <span>Descuento</span>
+              <span>-{formatearDinero(totales.descuentoCentavos)}</span>
+            </div>
+          )}
+          <div className="flex justify-between text-muted-foreground">
+            <span>IVA ({(ivaBp / 100).toFixed(0)}%)</span>
+            <span>{formatearDinero(totales.ivaCentavos)}</span>
+          </div>
+          <div className="flex justify-between text-lg font-bold pt-1 border-t border-border">
+            <span>Total</span>
+            <span className="text-primary">{formatearDinero(totales.totalCentavos)}</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={cart.length === 0}
+          onClick={() => {
+            setPayError(null);
+            setMontoRecibidoUsd((totales.totalCentavos / 100).toFixed(2));
+            setPayModalOpen(true);
+          }}
+          className="w-full min-h-[48px] rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-40 transition cursor-pointer"
+        >
+          Cobrar {formatearDinero(totales.totalCentavos)}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4 pb-20 lg:pb-0">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Punto de Venta</h1>
+          <p className="text-xs text-muted-foreground">
+            Precios en vivo desde Turso · IVA vigente {(ivaBp / 100).toFixed(0)}%
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => loadPosData()}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium hover:bg-muted cursor-pointer"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Actualizar
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Productos */}
+        <div className="lg:col-span-8 space-y-4">
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar producto..."
+                className="w-full rounded-xl border border-input bg-card pl-10 pr-4 py-2.5 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCatFilter('all')}
+              className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+                catFilter === 'all'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-card border border-border hover:bg-muted'
+              }`}
+            >
+              Todos
+            </button>
+            {categorias.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setCatFilter(c.id)}
+                className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+                  catFilter === c.id
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-card border border-border hover:bg-muted'
+                }`}
+              >
+                {c.nombre}
+              </button>
+            ))}
+          </div>
+
+          {loading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="h-44 rounded-2xl bg-muted animate-pulse" />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {filteredProducts.map((prod) => (
+                <button
+                  key={prod.id}
+                  type="button"
+                  disabled={!prod.disponible}
+                  onClick={() => addToCart(prod)}
+                  className={`text-left rounded-2xl border p-3 transition flex flex-col justify-between gap-2 ${
+                    prod.disponible
+                      ? 'bg-card border-border hover:border-primary hover:shadow-sm active:scale-[0.99] cursor-pointer'
+                      : 'bg-muted/50 border-border opacity-55 cursor-not-allowed'
+                  }`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={prod.imagenUrl || '/vibe/placeholder-helado.svg'}
+                    alt={prod.nombre}
+                    className="w-full h-28 object-cover rounded-xl bg-muted"
+                  />
+                  <div>
+                    <p className="font-semibold text-sm leading-tight line-clamp-2">
+                      {prod.nombre}
+                    </p>
+                    <div className="flex items-center justify-between mt-1.5">
+                      <span className="font-bold text-primary text-sm">
+                        {formatearDinero(prod.precioCentavos)}
+                      </span>
+                      {!prod.disponible && (
+                        <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-bold text-destructive">
+                          Agotado
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Carrito desktop */}
+        <div className="hidden lg:block lg:col-span-4 sticky top-6 max-h-[calc(100vh-3rem)]">
+          {cartPanel}
+        </div>
+      </div>
+
+      {/* Barra inferior móvil */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-card p-3 flex items-center justify-between gap-3 shadow-lg">
+        <div>
+          <p className="text-xs text-muted-foreground">
+            {cart.reduce((a, b) => a + b.cantidad, 0)} producto(s)
+          </p>
+          <p className="text-lg font-bold text-primary">
+            {formatearDinero(totales.totalCentavos)}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileCartOpen(true)}
+          className="min-h-[44px] rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground"
+        >
+          Ver pedido / Cobrar
+        </button>
+      </div>
+
+      {/* Drawer carrito móvil */}
+      {mobileCartOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 bg-black/50 flex flex-col justify-end">
+          <div className="bg-background rounded-t-2xl max-h-[85vh] overflow-y-auto p-3">
+            <div className="flex justify-end mb-2">
+              <button
+                type="button"
+                onClick={() => setMobileCartOpen(false)}
+                className="p-2 rounded-lg bg-muted"
+                aria-label="Cerrar carrito"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {cartPanel}
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Cobro / Resultado */}
+      {payModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-card border border-border p-6 shadow-xl">
+            {saleResult ? (
+              <div className="text-center space-y-4">
+                <CheckCircle2 className="h-14 w-14 text-emerald-600 mx-auto" />
+                <div>
+                  <h2 className="text-xl font-bold">¡Venta registrada!</h2>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Factura{' '}
+                    <span className="font-mono font-bold text-foreground">
+                      {saleResult.factura.numero}
+                    </span>
+                  </p>
+                </div>
+                <div className="rounded-xl bg-muted p-4 space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <span>Total cobrado</span>
+                    <span className="font-bold">
+                      {formatearDinero(saleResult.venta.totalCentavos)}
+                    </span>
+                  </div>
+                  {saleResult.venta.formaPago === 'efectivo' && (
+                    <div className="flex justify-between text-emerald-700 font-semibold">
+                      <span>Vuelto</span>
+                      <span>{formatearDinero(saleResult.vueltoCentavos)}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                  <Link
+                    href={`/panel/facturas/${saleResult.factura.id}`}
+                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 py-3 text-sm font-semibold hover:bg-muted"
+                  >
+                    <Printer className="h-4 w-4" />
+                    Ver / Imprimir ticket
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={resetSale}
+                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:opacity-90 cursor-pointer"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    Nueva venta
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleCheckout} className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-bold">Cobrar pedido</h2>
+                  <span className="text-lg font-bold text-primary">
+                    {formatearDinero(totales.totalCentavos)}
+                  </span>
+                </div>
+
+                {/* Pestañas método de pago */}
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'efectivo', label: 'Efectivo', icon: Banknote },
+                    { id: 'tarjeta', label: 'Tarjeta', icon: CreditCard },
+                    { id: 'transferencia', label: 'Transfer.', icon: ArrowLeftRight },
+                  ].map((m) => {
+                    const Icon = m.icon;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          setPayMethod(m.id as 'efectivo' | 'tarjeta' | 'transferencia');
+                          setPayError(null);
+                        }}
+                        className={`min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-xl border p-2 text-xs font-semibold transition cursor-pointer ${
+                          payMethod === m.id
+                            ? 'bg-primary text-primary-foreground border-primary'
+                            : 'bg-background border-border hover:bg-muted'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {payMethod === 'efectivo' && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-medium block mb-1">
+                        Monto recibido (USD)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        required
+                        value={montoRecibidoUsd}
+                        onChange={(e) => setMontoRecibidoUsd(e.target.value)}
+                        className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-base font-mono"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {[5, 10, 20].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setMontoRecibidoUsd(val.toFixed(2))}
+                          className="rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-semibold hover:bg-background cursor-pointer"
+                        >
+                          ${val}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMontoRecibidoUsd((totales.totalCentavos / 100).toFixed(2))
+                        }
+                        className="rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-semibold hover:bg-background cursor-pointer"
+                      >
+                        Exacto
+                      </button>
+                    </div>
+                    <div className="rounded-xl bg-muted p-3 flex justify-between text-sm">
+                      <span>Vuelto a entregar:</span>
+                      <span className="font-bold text-emerald-700">
+                        {formatearDinero(vueltoPreview)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {payMethod === 'tarjeta' && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-medium block mb-1">
+                        Últimos 4 dígitos de tarjeta de prueba
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
+                        pattern="\d{4}"
+                        required
+                        value={tarjetaUltimos4}
+                        onChange={(e) =>
+                          setTarjetaUltimos4(e.target.value.replace(/\D/g, '').slice(0, 4))
+                        }
+                        placeholder="Ej. 4242"
+                        className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-base font-mono tracking-widest"
+                      />
+                    </div>
+                    <div className="rounded-xl bg-muted p-3 text-xs text-muted-foreground space-y-1">
+                      <p className="font-semibold text-foreground">
+                        Regla del simulador de tarjetas:
+                      </p>
+                      <p>
+                        • <code>0000</code> → Rechazada (Fondos insuficientes)
+                      </p>
+                      <p>
+                        • <code>1111</code> → Rechazada (Tarjeta bloqueada)
+                      </p>
+                      <p>• Cualquier otra combinación de 4 dígitos → Aprobada</p>
+                    </div>
+                  </div>
+                )}
+
+                {payMethod === 'transferencia' && (
+                  <div className="space-y-2">
+                    <label className="text-xs font-medium block">
+                      Número de referencia (6–20 caracteres alfanuméricos)
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={6}
+                      maxLength={20}
+                      value={referencia}
+                      onChange={(e) => setReferencia(e.target.value)}
+                      placeholder="Ej. TRF202600123"
+                      className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm font-mono"
+                    />
+                  </div>
+                )}
+
+                {payError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive font-medium"
+                  >
+                    {payError}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    disabled={processing}
+                    onClick={() => setPayModalOpen(false)}
+                    className="rounded-xl border border-border px-4 py-2.5 text-sm cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={processing}
+                    className="min-h-[44px] rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                  >
+                    {processing ? 'Procesando...' : 'Confirmar cobro'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal Nuevo Cliente */}
+      {newClientModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-card border border-border p-6 shadow-xl">
+            <h2 className="text-lg font-bold mb-4">Nuevo Cliente (Ficticio)</h2>
+            <form onSubmit={handleCreateCliente} className="space-y-3">
+              <div>
+                <label className="text-xs font-medium block mb-1">Tipo</label>
+                <select
+                  value={cliTipo}
+                  onChange={(e) => setCliTipo(e.target.value as 'cedula' | 'ruc')}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="cedula">Cédula</option>
+                  <option value="ruc">RUC</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-medium block mb-1">
+                  Identificación (10–13 dígitos)
+                </label>
+                <input
+                  required
+                  value={cliIdent}
+                  onChange={(e) => setCliIdent(e.target.value.replace(/\D/g, '').slice(0, 13))}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium block mb-1">Nombre completo</label>
+                <input
+                  required
+                  value={cliNombre}
+                  onChange={(e) => setCliNombre(e.target.value)}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setNewClientModal(false)}
+                  className="rounded-xl border border-border px-4 py-2 text-sm cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground cursor-pointer"
+                >
+                  Guardar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
