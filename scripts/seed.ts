@@ -45,7 +45,9 @@ async function resetDatabase() {
 }
 
 async function seed() {
-  console.log('🍦 Iniciando seed de La Rosinelda...');
+  const target = process.env.TURSO_DATABASE_URL || 'file:local.db';
+  const safeTarget = target.startsWith('file:') ? target : new URL(target).host;
+  console.log(`🍦 Iniciando seed de La Rosinelda en ${safeTarget}...`);
 
   if (isReset) {
     await resetDatabase();
