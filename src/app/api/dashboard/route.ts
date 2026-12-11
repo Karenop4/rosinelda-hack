@@ -1,0 +1,148 @@
+import { NextResponse } from 'next/server';
+import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { db } from '@/server/db/client';
+import {
+  categorias,
+  insumos,
+  productos,
+  ventaDetalle,
+  ventas,
+} from '@/server/db/schema';
+import { requireUser } from '@/server/auth/guard';
+import { handleApiError } from '@/server/lib/errors';
+import { getGuayaquilDayRangeUtc } from '@/server/lib/time';
+
+export async function GET() {
+  try {
+    const user = await requireUser();
+    const { startUtc, endUtc, dateLabel } = getGuayaquilDayRangeUtc();
+
+    const baseVentaConds = [
+      eq(ventas.estado, 'completada'),
+      gte(ventas.createdAt, startUtc),
+      lt(ventas.createdAt, endUtc),
+    ];
+    if (user.rol === 'cajero') {
+      baseVentaConds.push(eq(ventas.usuarioId, user.userId));
+    }
+
+    // 1. Ventas del día (cantidad y total)
+    const [resumenDia] = await db
+      .select({
+        cantidadVentas: sql<number>`count(*)`,
+        totalCentavos: sql<number>`coalesce(sum(${ventas.totalCentavos}), 0)`,
+      })
+      .from(ventas)
+      .where(and(...baseVentaConds));
+
+    // 2. Total por forma de pago (hoy)
+    const porFormaPagoRows = await db
+      .select({
+        formaPago: ventas.formaPago,
+        cantidad: sql<number>`count(*)`,
+        totalCentavos: sql<number>`coalesce(sum(${ventas.totalCentavos}), 0)`,
+      })
+      .from(ventas)
+      .where(and(...baseVentaConds))
+      .groupBy(ventas.formaPago);
+
+    const formasPagoMap = new Map(
+      porFormaPagoRows.map((r) => [
+        r.formaPago,
+        {
+          formaPago: r.formaPago,
+          cantidad: Number(r.cantidad),
+          totalCentavos: Number(r.totalCentavos),
+        },
+      ]),
+    );
+    const totalPorFormaPago = (['efectivo', 'tarjeta', 'transferencia'] as const).map(
+      (metodo) =>
+        formasPagoMap.get(metodo) ?? {
+          formaPago: metodo,
+          cantidad: 0,
+          totalCentavos: 0,
+        },
+    );
+
+    // 3. Productos más vendidos (top 5 por cantidad, ventas completadas)
+    const topConds = [eq(ventas.estado, 'completada')];
+    if (user.rol === 'cajero') {
+      topConds.push(eq(ventas.usuarioId, user.userId));
+    }
+    const topProductos = await db
+      .select({
+        productoId: ventaDetalle.productoId,
+        nombreProducto: ventaDetalle.nombreProducto,
+        unidades: sql<number>`sum(${ventaDetalle.cantidad})`,
+        totalCentavos: sql<number>`sum(${ventaDetalle.totalLineaCentavos})`,
+      })
+      .from(ventaDetalle)
+      .innerJoin(ventas, eq(ventaDetalle.ventaId, ventas.id))
+      .where(and(...topConds))
+      .groupBy(ventaDetalle.productoId, ventaDetalle.nombreProducto)
+      .orderBy(desc(sql`sum(${ventaDetalle.cantidad})`))
+      .limit(5);
+
+    // 4. Insumos con stock bajo
+    const insumosBajoStock = await db
+      .select({
+        id: insumos.id,
+        nombre: insumos.nombre,
+        unidad: insumos.unidad,
+        stockActual: insumos.stockActual,
+        stockMinimo: insumos.stockMinimo,
+      })
+      .from(insumos)
+      .where(
+        sql`${insumos.activo} = 1 AND ${insumos.stockActual} <= ${insumos.stockMinimo}`,
+      );
+
+    // 5. Extra: Helado del día (sabor más vendido últimos 7 días)
+    const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+    const [heladoDelDia] = await db
+      .select({
+        productoId: productos.id,
+        nombre: productos.nombre,
+        unidades: sql<number>`sum(${ventaDetalle.cantidad})`,
+      })
+      .from(ventaDetalle)
+      .innerJoin(ventas, eq(ventaDetalle.ventaId, ventas.id))
+      .innerJoin(productos, eq(ventaDetalle.productoId, productos.id))
+      .innerJoin(categorias, eq(productos.categoriaId, categorias.id))
+      .where(
+        and(
+          eq(ventas.estado, 'completada'),
+          gte(ventas.createdAt, sevenDaysAgo),
+          eq(categorias.tipo, 'sabor'),
+        ),
+      )
+      .groupBy(productos.id, productos.nombre)
+      .orderBy(desc(sql`sum(${ventaDetalle.cantidad})`))
+      .limit(1);
+
+    return NextResponse.json({
+      fecha: dateLabel,
+      rol: user.rol,
+      ventasDia: {
+        cantidad: Number(resumenDia?.cantidadVentas ?? 0),
+        totalCentavos: Number(resumenDia?.totalCentavos ?? 0),
+      },
+      totalPorFormaPago,
+      topProductos: topProductos.map((p) => ({
+        ...p,
+        unidades: Number(p.unidades),
+        totalCentavos: Number(p.totalCentavos),
+      })),
+      insumosBajoStock: insumosBajoStock.map((i) => ({
+        ...i,
+        sugerenciaReposicion: Math.max(0, i.stockMinimo * 2 - i.stockActual),
+      })),
+      heladoDelDia: heladoDelDia
+        ? { nombre: heladoDelDia.nombre, unidades: Number(heladoDelDia.unidades) }
+        : null,
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
