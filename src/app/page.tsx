@@ -14,6 +14,7 @@ import { formatearDinero, precioConIvaCentavos } from '@/lib/money';
 import { getGuayaquilDayRangeUtc } from '@/server/lib/time';
 import { PublicShell } from '@/components/public/public-shell';
 import { VibeScoopBadge } from '@/components/vibe/vibe-scoop-badge';
+import { ScrollVideoShowcase } from '@/components/vibe/scroll-video-showcase';
 
 export const dynamic = 'force-dynamic';
 
@@ -177,6 +178,11 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Video interactivo controlado por scroll */}
+      {heroVideoUrl && (
+        <ScrollVideoShowcase videoUrl={heroVideoUrl} posterUrl={heroImageUrl} />
+      )}
 
       {/* Productos destacados */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 space-y-6">
