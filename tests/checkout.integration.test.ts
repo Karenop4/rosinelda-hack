@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import * as schema from '../src/server/db/schema';
 import { ejecutarCheckout } from '../src/server/modules/ventas/ventas.service';
+import { anularFactura } from '../src/server/modules/facturas/facturas.service';
 import { AppError } from '../src/server/lib/errors';
 
 const migrationSql = fs.readFileSync(
@@ -254,5 +255,49 @@ describe('Checkout transaccional — tests de integración', () => {
     expect(await ctx.db.select().from(schema.ventas)).toHaveLength(1);
     const [ins] = await ctx.db.select().from(schema.insumos);
     expect(ins.stockActual).toBe(150); // descontado solo una vez
+  });
+
+  it('6) anular una factura devuelve exactamente el stock descontado y marca venta/factura como anuladas', async () => {
+    const ventaRes = await ejecutarCheckout(
+      {
+        checkoutId: 'chk-void-001',
+        lineas: [{ productoId: ctx.productoId, cantidad: 2 }],
+        pago: { metodo: 'efectivo', montoRecibidoCentavos: 500 },
+      },
+      ctx.userId,
+      ctx.db,
+    );
+
+    // Stock bajó de 250 a 50
+    let [ins] = await ctx.db.select().from(schema.insumos);
+    expect(ins.stockActual).toBe(50);
+
+    const anulada = await anularFactura(
+      ventaRes.factura.id,
+      'Cliente solicitó cancelación del pedido',
+      ctx.userId,
+      ctx.db,
+    );
+
+    expect(anulada.estado).toBe('anulada');
+    expect(anulada.motivoAnulacion).toBe('Cliente solicitó cancelación del pedido');
+
+    // Stock vuelve exactamente a 250
+    [ins] = await ctx.db.select().from(schema.insumos);
+    expect(ins.stockActual).toBe(250);
+
+    const [ventaRow] = await ctx.db.select().from(schema.ventas);
+    expect(ventaRow.estado).toBe('anulada');
+
+    const movs = await ctx.db.select().from(schema.movimientosInventario);
+    expect(movs).toHaveLength(2);
+    expect(movs[1].tipo).toBe('devolucion_anulacion');
+    expect(movs[1].cantidad).toBe(200);
+    expect(movs[1].stockResultante).toBe(250);
+
+    // No se puede anular dos veces
+    await expect(
+      anularFactura(ventaRes.factura.id, 'Segundo intento de anulación', ctx.userId, ctx.db),
+    ).rejects.toMatchObject({ status: 409, code: 'ALREADY_VOIDED' });
   });
 });
