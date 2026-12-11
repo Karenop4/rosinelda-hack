@@ -30,10 +30,16 @@ export default function HomePage() {
 
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <Link
-            href="/api/health"
+            href="/login"
             className="inline-flex items-center justify-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition hover:opacity-90"
           >
-            Verificar conexión a Turso (/api/health)
+            Ingresar al Panel
+          </Link>
+          <Link
+            href="/api/health"
+            className="inline-flex items-center justify-center rounded-xl border border-border bg-card px-5 py-3 text-sm font-semibold text-foreground transition hover:bg-muted"
+          >
+            Verificar Turso (/api/health)
           </Link>
         </div>
 
