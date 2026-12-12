@@ -18,6 +18,7 @@ export function ConfiguracionForm() {
   const [horario, setHorario] = useState('');
   const [historia, setHistoria] = useState('');
   const [heroImageUrl, setHeroImageUrl] = useState('');
+  const [heroVideoUrl, setHeroVideoUrl] = useState('');
 
   useEffect(() => {
     fetch('/api/configuracion', { cache: 'no-store' })
@@ -33,6 +34,7 @@ export function ConfiguracionForm() {
         if (c.horario) setHorario(c.horario);
         if (c.historia) setHistoria(c.historia);
         if (c.hero_image_url) setHeroImageUrl(c.hero_image_url);
+        if (c.hero_video_url) setHeroVideoUrl(c.hero_video_url);
       })
       .catch(() => toast.error('No se pudo cargar la configuración.'))
       .finally(() => setLoading(false));
@@ -80,6 +82,7 @@ export function ConfiguracionForm() {
           horario,
           historia,
           ...(heroImageUrl ? { hero_image_url: heroImageUrl } : {}),
+          hero_video_url: heroVideoUrl,
         }),
       });
       if (!res.ok) {
@@ -236,6 +239,22 @@ export function ConfiguracionForm() {
               />
             </label>
           </div>
+        </div>
+
+        <div>
+          <label className="text-xs font-medium block mb-1">
+            Video promocional / Producto del día (URL en Vercel Blob)
+          </label>
+          <input
+            value={heroVideoUrl}
+            onChange={(e) => setHeroVideoUrl(e.target.value)}
+            placeholder="/api/media?url=..."
+            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs font-mono"
+          />
+          <p className="text-[11px] text-muted-foreground mt-1">
+            Para subir un video .mp4 grande desde tu PC ejecuta:{' '}
+            <code>pnpm exec tsx --env-file=.env.local scripts/upload-video.ts &quot;ruta/al/video.mp4&quot;</code>
+          </p>
         </div>
 
         <div>
