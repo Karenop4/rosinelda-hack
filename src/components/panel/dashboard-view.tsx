@@ -45,6 +45,13 @@ interface DashboardData {
     stockMinimo: number;
     sugerenciaReposicion: number;
   }>;
+  ventasPorEmpleado?: Array<{
+    usuarioId: number;
+    nombre: string;
+    rol: string;
+    cantidadVentas: number;
+    totalCentavos: number;
+  }>;
   heladoDelDia: { nombre: string; unidades: number } | null;
 }
 
@@ -246,6 +253,36 @@ export function DashboardView({ userName }: { userName: string }) {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Ventas por empleado (hoy) */}
+      <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+        <h2 className="font-bold text-sm">Ventas por empleado (hoy)</h2>
+        {!data.ventasPorEmpleado || data.ventasPorEmpleado.length === 0 ? (
+          <p className="text-sm text-muted-foreground py-4">
+            Aún no hay ventas registradas hoy por ningún empleado.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {data.ventasPorEmpleado.map((emp) => (
+              <div
+                key={emp.usuarioId}
+                className="rounded-xl border border-border bg-muted/30 p-4 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-sm truncate">{emp.nombre}</p>
+                  <p className="text-xs text-muted-foreground capitalize">
+                    {emp.rol === 'admin' ? 'Administrador' : 'Cajero'} · {emp.cantidadVentas}{' '}
+                    venta(s)
+                  </p>
+                </div>
+                <p className="text-base font-bold font-mono text-primary shrink-0">
+                  {formatearDinero(emp.totalCentavos)}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Lista rápida de insumos bajos */}

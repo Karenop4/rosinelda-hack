@@ -5,6 +5,7 @@ import {
   categorias,
   insumos,
   productos,
+  usuarios,
   ventaDetalle,
   ventas,
 } from '@/server/db/schema';
@@ -15,12 +16,12 @@ import { getGuayaquilDayRangeUtc } from '@/server/lib/time';
 export async function GET() {
   try {
     const user = await requireUser();
-    const { startUtc, endUtc, dateLabel } = getGuayaquilDayRangeUtc();
+    const { startSql, endSql, dateLabel } = getGuayaquilDayRangeUtc();
 
     const baseVentaConds = [
       eq(ventas.estado, 'completada'),
-      gte(ventas.createdAt, startUtc),
-      lt(ventas.createdAt, endUtc),
+      sql`replace(${ventas.createdAt}, 'T', ' ') >= ${startSql}`,
+      sql`replace(${ventas.createdAt}, 'T', ' ') < ${endSql}`,
     ];
     if (user.rol === 'cajero') {
       baseVentaConds.push(eq(ventas.usuarioId, user.userId));
@@ -98,7 +99,7 @@ export async function GET() {
         .where(
           and(
             eq(ventas.estado, 'completada'),
-            gte(ventas.createdAt, sevenDaysAgo),
+            sql`replace(${ventas.createdAt}, 'T', ' ') >= ${sevenDaysAgo.replace('T', ' ').slice(0, 19)}`,
             eq(categorias.tipo, 'sabor'),
           ),
         )
@@ -106,6 +107,20 @@ export async function GET() {
         .orderBy(desc(sql`sum(${ventaDetalle.cantidad})`))
         .limit(1),
     ]);
+
+    const ventasPorEmpleado = await db
+      .select({
+        usuarioId: usuarios.id,
+        nombre: usuarios.nombre,
+        rol: usuarios.rol,
+        cantidadVentas: sql<number>`count(*)`,
+        totalCentavos: sql<number>`coalesce(sum(${ventas.totalCentavos}), 0)`,
+      })
+      .from(ventas)
+      .innerJoin(usuarios, eq(ventas.usuarioId, usuarios.id))
+      .where(and(...baseVentaConds))
+      .groupBy(usuarios.id, usuarios.nombre, usuarios.rol)
+      .orderBy(desc(sql`sum(${ventas.totalCentavos})`));
 
     const formasPagoMap = new Map(
       porFormaPagoRows.map((r) => [
@@ -134,6 +149,11 @@ export async function GET() {
         totalCentavos: Number(resumenDia?.totalCentavos ?? 0),
       },
       totalPorFormaPago,
+      ventasPorEmpleado: ventasPorEmpleado.map((e) => ({
+        ...e,
+        cantidadVentas: Number(e.cantidadVentas),
+        totalCentavos: Number(e.totalCentavos),
+      })),
       topProductos: topProductos.map((p) => ({
         ...p,
         unidades: Number(p.unidades),

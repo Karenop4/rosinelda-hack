@@ -8,6 +8,8 @@ const OFFSET_MS = GUAYAQUIL_OFFSET_HOURS * 60 * 60 * 1000;
 export function getGuayaquilDayRangeUtc(referenceDate: Date = new Date()): {
   startUtc: string;
   endUtc: string;
+  startSql: string;
+  endSql: string;
   dateLabel: string;
 } {
   const shifted = new Date(referenceDate.getTime() + OFFSET_MS);
@@ -20,6 +22,8 @@ export function getGuayaquilDayRangeUtc(referenceDate: Date = new Date()): {
 
   const startUtc = new Date(startLocalAsUtcMs - OFFSET_MS).toISOString();
   const endUtc = new Date(endLocalAsUtcMs - OFFSET_MS).toISOString();
+  const startSql = startUtc.replace('T', ' ').slice(0, 19);
+  const endSql = endUtc.replace('T', ' ').slice(0, 19);
 
   const mm = String(month + 1).padStart(2, '0');
   const dd = String(day).padStart(2, '0');
@@ -27,6 +31,8 @@ export function getGuayaquilDayRangeUtc(referenceDate: Date = new Date()): {
   return {
     startUtc,
     endUtc,
+    startSql,
+    endSql,
     dateLabel: `${year}-${mm}-${dd}`,
   };
 }
