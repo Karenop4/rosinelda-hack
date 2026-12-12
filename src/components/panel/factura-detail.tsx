@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { ArrowLeft, Printer, Ban, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Printer, Ban, AlertTriangle, FileCode2 } from 'lucide-react';
 import { formatearDinero } from '@/lib/money';
 
 interface FacturaDetailData {
@@ -22,6 +22,7 @@ interface FacturaDetailData {
     anuladaPorNombre: string | null;
     anuladaAt: string | null;
     createdAt: string;
+    claveAccesoSri?: string;
   };
   cliente: {
     nombre: string;
@@ -159,6 +160,15 @@ export function FacturaDetailView({
               Hoja A4
             </button>
           </div>
+
+          <a
+            href={`/api/facturas/${factura.id}/xml`}
+            download
+            className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted transition"
+          >
+            <FileCode2 className="h-4 w-4 text-primary" />
+            XML SRI (Beta)
+          </a>
 
           <button
             type="button"
@@ -302,6 +312,14 @@ export function FacturaDetailView({
             alt={`QR ${factura.numero}`}
             className="w-28 h-28 mx-auto"
           />
+          {factura.claveAccesoSri && (
+            <div className="text-[10px] text-neutral-600 break-all font-mono px-2">
+              <p className="font-sans font-semibold text-neutral-700">
+                Clave de Acceso SRI (Beta · Ambiente Pruebas)
+              </p>
+              <p>{factura.claveAccesoSri}</p>
+            </div>
+          )}
           <p className="text-[11px] font-semibold text-neutral-700">
             Comprobante de demostración — sin validez tributaria
           </p>

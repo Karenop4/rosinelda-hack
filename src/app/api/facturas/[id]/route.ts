@@ -11,6 +11,7 @@ import {
 } from '@/server/db/schema';
 import { requireUser } from '@/server/auth/guard';
 import { AppError, handleApiError } from '@/server/lib/errors';
+import { generarClaveAccesoSri } from '@/server/modules/facturas/sri-xml';
 
 export async function GET(
   _request: Request,
@@ -50,7 +51,15 @@ export async function GET(
     const cfg: Record<string, string> = {};
     for (const r of configRows) cfg[r.clave] = r.valor;
 
-    const qrText = `LA-ROSINELDA|DEMO|${factura.numero}|TOTAL:${(factura.totalCentavos / 100).toFixed(2)}|${factura.estado.toUpperCase()}`;
+    const rucLocal = cfg.ruc_local || '1099999999001';
+    const claveAccesoSri = generarClaveAccesoSri({
+      fechaIso: factura.createdAt,
+      ruc: rucLocal,
+      numeroFactura: factura.numero,
+      ambiente: '1',
+    });
+
+    const qrText = `LA-ROSINELDA|SRI-BETA|${factura.numero}|CLAVE:${claveAccesoSri}|TOTAL:${(factura.totalCentavos / 100).toFixed(2)}`;
     const qrDataUrl = await QRCode.toDataURL(qrText, {
       width: 140,
       margin: 1,
@@ -60,12 +69,13 @@ export async function GET(
       factura: {
         ...factura,
         anuladaPorNombre: anuladaPorRows[0]?.nombre ?? null,
+        claveAccesoSri,
       },
       cliente,
       lineas,
       local: {
         nombre: cfg.nombre_local || 'La Rosinelda',
-        ruc: cfg.ruc_local || '1099999999001',
+        ruc: rucLocal,
         direccion: cfg.direccion || 'Ibarra, Imbabura, Ecuador',
         telefono: cfg.telefono || '',
       },
