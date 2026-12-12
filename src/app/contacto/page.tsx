@@ -14,7 +14,7 @@ export default async function ContactoPage() {
   const horario = cfg.get('horario') || 'Lunes a Domingo · 09:00 a 20:30';
   const telefono = cfg.get('telefono') || '06-295-1988';
   const whatsapp = cfg.get('whatsapp') || '593991234567';
-  let redes = {
+  const redes = {
     instagram: 'https://www.instagram.com/rosinelda_ec',
     facebook: 'https://www.facebook.com/rosineldaec/?locale=es_LA',
   };

@@ -147,12 +147,17 @@ export function PosTerminal() {
   }, []);
 
   useEffect(() => {
-    void loadPosData();
+    const id = setTimeout(() => {
+      void loadPosData();
+    }, 0);
     const onFocus = () => {
       void loadPosData();
     };
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [loadPosData]);
 
   const descuentoInput: DescuentoInput = useMemo(() => {

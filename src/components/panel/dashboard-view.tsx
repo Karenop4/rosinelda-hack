@@ -70,7 +70,10 @@ export function DashboardView({ userName }: { userName: string }) {
   }, []);
 
   useEffect(() => {
-    load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   if (loading || !data) {

@@ -49,7 +49,10 @@ export function PromocionesManager() {
   }, []);
 
   useEffect(() => {
-    load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   function openCreate() {

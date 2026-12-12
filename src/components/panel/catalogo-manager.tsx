@@ -108,7 +108,10 @@ export function CatalogoManager() {
   }, []);
 
   useEffect(() => {
-    loadData();
+    const id = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadData]);
 
   function openCreate() {

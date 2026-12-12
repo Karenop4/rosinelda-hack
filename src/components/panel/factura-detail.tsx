@@ -80,7 +80,10 @@ export function FacturaDetailView({
   }, [facturaId]);
 
   useEffect(() => {
-    load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   async function handleVoid(e: React.FormEvent) {

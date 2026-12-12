@@ -85,10 +85,13 @@ export function InventarioManager({ isAdmin }: { isAdmin: boolean }) {
   }, [filterInsumoId, filterTipo]);
 
   useEffect(() => {
-    setLoading(true);
-    Promise.all([loadInsumos(), loadMovimientos()])
-      .catch(() => toast.error('Error al cargar el inventario.'))
-      .finally(() => setLoading(false));
+    const id = setTimeout(() => {
+      setLoading(true);
+      Promise.all([loadInsumos(), loadMovimientos()])
+        .catch(() => toast.error('Error al cargar el inventario.'))
+        .finally(() => setLoading(false));
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadInsumos, loadMovimientos]);
 
   async function handleCreateInsumo(e: React.FormEvent) {

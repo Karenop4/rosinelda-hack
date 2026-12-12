@@ -11,7 +11,7 @@ import {
   ventas,
 } from '@/server/db/schema';
 import { formatearDinero, precioConIvaCentavos } from '@/lib/money';
-import { getGuayaquilDayRangeUtc } from '@/server/lib/time';
+import { getGuayaquilDayRangeUtc, getGuayaquilRangeUtc } from '@/server/lib/time';
 import { PublicShell } from '@/components/public/public-shell';
 import { VibeScoopBadge } from '@/components/vibe/vibe-scoop-badge';
 
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
   const { dateLabel } = getGuayaquilDayRangeUtc();
-  const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+  const { startUtc: sevenDaysAgo } = getGuayaquilRangeUtc('7d');
 
   const [cfgRows, destacados, promosVigentes, heladoDiaRows] = await Promise.all([
     db.select().from(configuracion),
