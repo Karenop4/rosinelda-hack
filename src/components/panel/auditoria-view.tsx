@@ -3,6 +3,70 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ShieldCheck, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import { formatearDinero } from '@/lib/money';
+
+const ENTIDAD_LABELS: Record<string, string> = {
+  usuarios: 'Usuario',
+  productos: 'Producto',
+  insumos: 'Insumo',
+  ventas: 'Venta',
+  facturas: 'Factura',
+  intentos_pago: 'Pago',
+  configuracion: 'Configuración',
+  categorias: 'Categoría',
+  promociones: 'Promoción',
+};
+
+const ACCION_LABELS: Record<string, string> = {
+  crear: 'Registrado',
+  editar: 'Actualizado',
+  desactivar: 'Desactivado',
+  anular: 'Anulado',
+  login: 'Inicio de sesión',
+  login_fallido: 'Intento fallido',
+  logout: 'Cierre de sesión',
+  ingreso_stock: 'Ingreso de stock',
+  ajuste_stock: 'Ajuste de stock',
+  cambio_configuracion: 'Cambio de configuración',
+};
+
+function formatHumanDetail(r: AuditRow): string {
+  if (r.motivo) return r.motivo;
+  if (!r.despues) {
+    if (r.accion === 'login') return 'Acceso concedido al panel';
+    if (r.accion === 'logout') return 'Sesión cerrada correctamente';
+    return 'Operación completada';
+  }
+  try {
+    const obj = JSON.parse(r.despues) as Record<string, unknown>;
+    const parts: string[] = [];
+    if (typeof obj.facturaNumero === 'string') parts.push(`Factura ${obj.facturaNumero}`);
+    if (typeof obj.nombre === 'string') parts.push(obj.nombre);
+    if (typeof obj.titulo === 'string') parts.push(obj.titulo);
+    if (typeof obj.totalCentavos === 'number') {
+      parts.push(`Total ${formatearDinero(obj.totalCentavos)}`);
+    }
+    if (typeof obj.formaPago === 'string') parts.push(`Pago: ${obj.formaPago}`);
+    if (typeof obj.cantidad === 'number') parts.push(`Cantidad: ${obj.cantidad}`);
+    if (typeof obj.stockResultante === 'number') {
+      parts.push(`Stock resultante: ${obj.stockResultante}`);
+    }
+    if (parts.length > 0) return parts.join(' · ');
+  } catch {
+    // Si no es JSON, mostrar texto plano
+  }
+  return r.despues;
+}
+
+function formatLocalDate(raw: string): string {
+  const iso = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return raw;
+  return d.toLocaleString('es-EC', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
+}
 
 interface AuditRow {
   id: number;
@@ -155,11 +219,11 @@ export function AuditoriaView() {
         <table className="w-full text-left text-sm">
           <thead className="border-b border-[#E0D6CC] bg-[#FFF8E1] text-xs uppercase text-[#5D4037]">
             <tr>
-              <th className="px-4 py-3">Fecha (UTC)</th>
+              <th className="px-4 py-3">Fecha y hora</th>
               <th className="px-4 py-3">Usuario</th>
-              <th className="px-4 py-3">Entidad</th>
+              <th className="px-4 py-3">Módulo</th>
               <th className="px-4 py-3">Acción</th>
-              <th className="px-4 py-3">Motivo / Detalle</th>
+              <th className="px-4 py-3">Descripción</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EFEBE9]">
@@ -178,26 +242,30 @@ export function AuditoriaView() {
             ) : (
               registros.map((r) => (
                 <tr key={r.id} className="hover:bg-[#FFFDF7]">
-                  <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs text-[#5D4037]">
-                    {r.createdAt.replace('T', ' ').slice(0, 19)}
+                  <td className="whitespace-nowrap px-4 py-2.5 text-xs text-[#5D4037]">
+                    {formatLocalDate(r.createdAt)}
                   </td>
                   <td className="px-4 py-2.5">
                     <div className="font-medium text-[#3E2723]">
-                      {r.usuarioEmail ?? 'Sistema / Anónimo'}
+                      {r.usuarioEmail ?? 'Sistema'}
                     </div>
-                    {r.rol && <span className="text-xs text-[#8D6E63]">{r.rol}</span>}
+                    {r.rol && (
+                      <span className="text-xs text-[#8D6E63]">
+                        {r.rol === 'admin' ? 'Administrador' : 'Cajero'}
+                      </span>
+                    )}
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-xs">
-                    {r.entidad}
-                    {r.entidadId ? `#${r.entidadId}` : ''}
+                  <td className="px-4 py-2.5 text-xs font-medium text-[#3E2723]">
+                    {ENTIDAD_LABELS[r.entidad] ?? r.entidad}
+                    {r.entidadId ? ` #${r.entidadId}` : ''}
                   </td>
                   <td className="px-4 py-2.5">
                     <span className="rounded-full bg-[#EFEBE9] px-2.5 py-0.5 text-xs font-semibold text-[#3E2723]">
-                      {r.accion}
+                      {ACCION_LABELS[r.accion] ?? r.accion}
                     </span>
                   </td>
-                  <td className="max-w-md truncate px-4 py-2.5 text-xs text-[#5D4037]">
-                    {r.motivo || r.despues || '—'}
+                  <td className="max-w-md px-4 py-2.5 text-xs text-[#5D4037]">
+                    {formatHumanDetail(r)}
                   </td>
                 </tr>
               ))
