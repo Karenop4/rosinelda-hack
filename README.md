@@ -197,7 +197,6 @@ El proyecto fue sometido a una auditoría técnica completa de seguridad, integr
 - **Rendimiento y capacidad:** consultas críticas respaldadas por índices verificados con `EXPLAIN QUERY PLAN`, dashboard paralelizado (`Promise.all`), región fijada en `iad1` (`vercel.json`) y caché CDN `immutable` en `/api/media`. En pruebas locales: **2,541 req/s** en lecturas con 200 sesiones concurrentes (0 errores) y **100 % de integridad** en checkouts concurrentes.
 
 ### Documentación técnica (`docs/`)
-- [Auditoría técnica completa](./docs/AUDITORIA.md)
 - [Pruebas de rendimiento, estrés y capacidad](./docs/RENDIMIENTO.md)
 - [Mapa de base de datos](./docs/db-map.md)
 - [Decisiones de arquitectura](./docs/decisiones.md)

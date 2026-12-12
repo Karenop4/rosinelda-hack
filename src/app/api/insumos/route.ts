@@ -5,6 +5,10 @@ import { db } from '@/server/db/client';
 import { insumos, movimientosInventario } from '@/server/db/schema';
 import { requireRole, requireUser } from '@/server/auth/guard';
 import { AppError, handleApiError } from '@/server/lib/errors';
+import {
+  extractRequestMeta,
+  registrarAuditoria,
+} from '@/server/modules/auditoria/auditoria.service';
 
 const createInsumoSchema = z.object({
   nombre: z.string().trim().min(2, 'Nombre muy corto').max(120),
@@ -12,7 +16,7 @@ const createInsumoSchema = z.object({
   stockActual: z.number().int().min(0).default(0),
   stockMinimo: z.number().int().min(0).default(0),
   costoUnitarioCentavos: z.number().int().min(0).nullable().optional(),
-});
+}).strict();
 
 export async function GET() {
   try {
@@ -42,6 +46,7 @@ export async function POST(request: Request) {
     const admin = await requireRole('admin');
     const body = await request.json();
     const data = createInsumoSchema.parse(body);
+    const meta = extractRequestMeta(request);
 
     const [existing] = await db
       .select({ id: insumos.id })
@@ -76,6 +81,15 @@ export async function POST(request: Request) {
           nota: 'Stock inicial al crear insumo',
         });
       }
+
+      await registrarAuditoria(tx, {
+        entidad: 'insumos',
+        entidadId: ins.id,
+        accion: 'crear',
+        actor: admin,
+        despues: ins,
+        meta,
+      });
 
       return ins;
     });

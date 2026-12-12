@@ -5,15 +5,19 @@ import { db } from '@/server/db/client';
 import { insumos, productos, recetas } from '@/server/db/schema';
 import { requireRole, requireUser } from '@/server/auth/guard';
 import { AppError, handleApiError } from '@/server/lib/errors';
+import {
+  extractRequestMeta,
+  registrarAuditoria,
+} from '@/server/modules/auditoria/auditoria.service';
 
 const putRecetaSchema = z.object({
   items: z.array(
     z.object({
       insumoId: z.number().int().positive(),
       cantidad: z.number().int().positive(),
-    }),
+    }).strict(),
   ),
-});
+}).strict();
 
 export async function GET(
   _request: Request,
@@ -51,7 +55,7 @@ export async function PUT(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireRole('admin');
+    const admin = await requireRole('admin');
     const { id } = await context.params;
     const productoId = Number(id);
     if (!Number.isInteger(productoId) || productoId <= 0) {
@@ -60,6 +64,7 @@ export async function PUT(
 
     const body = await request.json();
     const { items } = putRecetaSchema.parse(body);
+    const meta = extractRequestMeta(request);
 
     const [prod] = await db
       .select()
@@ -85,17 +90,35 @@ export async function PUT(
       dedup.set(item.insumoId, (dedup.get(item.insumoId) ?? 0) + item.cantidad);
     }
 
+    const nuevasLineas = Array.from(dedup.entries()).map(([insumoId, cantidad]) => ({
+      productoId,
+      insumoId,
+      cantidad,
+    }));
+
     await db.transaction(async (tx) => {
+      const antes = await tx
+        .select({ insumoId: recetas.insumoId, cantidad: recetas.cantidad })
+        .from(recetas)
+        .where(eq(recetas.productoId, productoId));
+
       await tx.delete(recetas).where(eq(recetas.productoId, productoId));
-      if (dedup.size > 0) {
-        await tx.insert(recetas).values(
-          Array.from(dedup.entries()).map(([insumoId, cantidad]) => ({
-            productoId,
-            insumoId,
-            cantidad,
-          })),
-        );
+      if (nuevasLineas.length > 0) {
+        await tx.insert(recetas).values(nuevasLineas);
       }
+
+      await registrarAuditoria(tx, {
+        entidad: 'recetas',
+        entidadId: productoId,
+        accion: 'editar',
+        actor: admin,
+        antes: { productoId, items: antes },
+        despues: {
+          productoId,
+          items: nuevasLineas.map(({ insumoId, cantidad }) => ({ insumoId, cantidad })),
+        },
+        meta,
+      });
     });
 
     return NextResponse.json({ ok: true, count: dedup.size });

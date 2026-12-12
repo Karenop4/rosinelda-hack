@@ -1,3 +1,5 @@
+import { redondearBp } from '@/lib/money';
+
 /**
  * Generador de Clave de Acceso (49 dígitos, Módulo 11) y XML v2.1.0 formato SRI Ecuador.
  * Modo Beta / Simulado (Ambiente 1 - Pruebas): NO realiza llamadas externas al SRI.
@@ -123,7 +125,7 @@ export function generarXmlFacturaSri(params: {
           <codigoPorcentaje>${codigoPorcentajeIva}</codigoPorcentaje>
           <tarifa>${ivaPct}</tarifa>
           <baseImponible>${(l.totalLineaCentavos / 100).toFixed(2)}</baseImponible>
-          <valor>${((l.totalLineaCentavos * factura.ivaPorcentajeBp) / 1000000).toFixed(2)}</valor>
+          <valor>${(redondearBp(l.totalLineaCentavos * factura.ivaPorcentajeBp) / 100).toFixed(2)}</valor>
         </impuesto>
       </impuestos>
     </detalle>`,

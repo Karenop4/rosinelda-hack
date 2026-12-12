@@ -5,12 +5,16 @@ import { db } from '@/server/db/client';
 import { categorias } from '@/server/db/schema';
 import { requireRole, requireUser } from '@/server/auth/guard';
 import { AppError, handleApiError } from '@/server/lib/errors';
+import {
+  extractRequestMeta,
+  registrarAuditoria,
+} from '@/server/modules/auditoria/auditoria.service';
 
 const createCategoriaSchema = z.object({
   nombre: z.string().trim().min(2, 'Nombre muy corto').max(80),
   tipo: z.enum(['sabor', 'cono', 'copa', 'topping', 'bebida', 'otro']),
   orden: z.number().int().min(0).default(0),
-});
+}).strict();
 
 export async function GET() {
   try {
@@ -27,9 +31,10 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    await requireRole('admin');
+    const admin = await requireRole('admin');
     const body = await request.json();
     const data = createCategoriaSchema.parse(body);
+    const meta = extractRequestMeta(request);
 
     const [existing] = await db
       .select({ id: categorias.id })
@@ -41,10 +46,23 @@ export async function POST(request: Request) {
       throw new AppError(409, 'DUPLICATE_CATEGORY', 'Ya existe una categoría con ese nombre.');
     }
 
-    const [created] = await db
-      .insert(categorias)
-      .values({ ...data, activo: 1 })
-      .returning();
+    const created = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(categorias)
+        .values({ ...data, activo: 1 })
+        .returning();
+
+      await registrarAuditoria(tx, {
+        entidad: 'categorias',
+        entidadId: row.id,
+        accion: 'crear',
+        actor: admin,
+        despues: row,
+        meta,
+      });
+
+      return row;
+    });
 
     return NextResponse.json({ categoria: created }, { status: 201 });
   } catch (error) {

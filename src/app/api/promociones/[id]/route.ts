@@ -6,6 +6,10 @@ import { db } from '@/server/db/client';
 import { promociones } from '@/server/db/schema';
 import { requireRole } from '@/server/auth/guard';
 import { AppError, handleApiError } from '@/server/lib/errors';
+import {
+  extractRequestMeta,
+  registrarAuditoria,
+} from '@/server/modules/auditoria/auditoria.service';
 
 const patchPromoSchema = z.object({
   titulo: z.string().trim().min(3).max(140).optional(),
@@ -17,14 +21,14 @@ const patchPromoSchema = z.object({
   fechaInicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   fechaFin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   activa: z.number().int().min(0).max(1).optional(),
-});
+}).strict();
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireRole('admin');
+    const admin = await requireRole('admin');
     const { id } = await context.params;
     const promoId = Number(id);
     if (!Number.isInteger(promoId) || promoId <= 0) {
@@ -33,16 +37,37 @@ export async function PATCH(
 
     const body = await request.json();
     const data = patchPromoSchema.parse(body);
+    const meta = extractRequestMeta(request);
 
-    const [updated] = await db
-      .update(promociones)
-      .set(data)
-      .where(eq(promociones.id, promoId))
-      .returning();
+    const updated = await db.transaction(async (tx) => {
+      const [before] = await tx
+        .select()
+        .from(promociones)
+        .where(eq(promociones.id, promoId))
+        .limit(1);
 
-    if (!updated) {
-      throw new AppError(404, 'NOT_FOUND', 'Promoción no encontrada.');
-    }
+      if (!before) {
+        throw new AppError(404, 'NOT_FOUND', 'Promoción no encontrada.');
+      }
+
+      const [row] = await tx
+        .update(promociones)
+        .set(data)
+        .where(eq(promociones.id, promoId))
+        .returning();
+
+      await registrarAuditoria(tx, {
+        entidad: 'promociones',
+        entidadId: row.id,
+        accion: data.activa === 0 && before.activa === 1 ? 'desactivar' : 'editar',
+        actor: admin,
+        antes: before,
+        despues: row,
+        meta,
+      });
+
+      return row;
+    });
 
     revalidatePath('/');
     revalidatePath('/promociones');

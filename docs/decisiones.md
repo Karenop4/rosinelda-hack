@@ -16,3 +16,10 @@ Este documento registra las decisiones técnicas tomadas durante el desarrollo p
 
 ## 4. Exclusión de binarios pesados en Git
 - La carpeta `Rosinelda /` (videos `.mp4` y fotos de alta resolución) y el PDF de bases se excluyen de Git mediante `.gitignore` para mantener el repositorio limpio y liviano. Las imágenes del catálogo y promociones se subirán a Vercel Blob mediante `scripts/seed.ts`.
+
+## 5. Visibilidad y anulación de facturas por rol (`AUD-17`)
+- En la operación diaria de una heladería, cualquier cajero de turno puede necesitar buscar y reimprimir un comprobante emitido en otro turno o caja. Por ello se define la siguiente matriz de permisos sobre `/api/facturas/*`:
+  - **Listar y buscar todas las facturas:** Admin ✅ | Cajero ✅ (con filtro opcional `?mias=true` para sus propias ventas).
+  - **Ver detalle, XML e imprimir / reimprimir:** Admin ✅ | Cajero ✅.
+  - **Ver qué cajero emitió cada factura:** Admin ✅ | Cajero ✅.
+  - **Anular factura (`POST /api/facturas/[id]/anular`):** Admin ✅ | Cajero ❌ (`403 FORBIDDEN` en API vía `requireRole('admin')` y botón oculto en UI).
