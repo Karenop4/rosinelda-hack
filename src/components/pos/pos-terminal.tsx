@@ -46,6 +46,9 @@ interface Cliente {
   tipoIdentificacion: 'cedula' | 'ruc' | 'consumidor_final';
   identificacion: string;
   nombre: string;
+  email?: string | null;
+  telefono?: string | null;
+  direccion?: string | null;
 }
 
 interface CartItem {
@@ -95,6 +98,8 @@ export function PosTerminal() {
   const [cliEmail, setCliEmail] = useState('');
   const [cliTelefono, setCliTelefono] = useState('');
   const [cliDireccion, setCliDireccion] = useState('');
+  const [matchedClient, setMatchedClient] = useState<Cliente | null>(null);
+  const [searchingClient, setSearchingClient] = useState(false);
 
   // Cobro
   const [payModalOpen, setPayModalOpen] = useState(false);
@@ -215,8 +220,60 @@ export function PosTerminal() {
     loadPosData();
   }
 
+  async function lookupClientByIdent(ident: string) {
+    const clean = ident.replace(/\D/g, '').slice(0, 13);
+    setCliIdent(clean);
+    setMatchedClient(null);
+
+    if (clean.length < 10) return;
+
+    // 1. Buscar primero en la lista local
+    const localMatch = clientes.find((c) => c.identificacion === clean);
+    if (localMatch) {
+      setMatchedClient(localMatch);
+      setCliTipo(localMatch.tipoIdentificacion === 'ruc' ? 'ruc' : 'cedula');
+      setCliNombre(localMatch.nombre);
+      setCliEmail(localMatch.email ?? '');
+      setCliTelefono(localMatch.telefono ?? '');
+      setCliDireccion(localMatch.direccion ?? '');
+      return;
+    }
+
+    // 2. Consultar en Turso por si no estaba en los primeros 30
+    setSearchingClient(true);
+    try {
+      const res = await fetch(`/api/clientes?q=${encodeURIComponent(clean)}`, {
+        cache: 'no-store',
+      });
+      const data = await res.json();
+      const exact = (data.clientes ?? []).find(
+        (c: Cliente) => c.identificacion === clean,
+      );
+      if (exact) {
+        setMatchedClient(exact);
+        setCliTipo(exact.tipoIdentificacion === 'ruc' ? 'ruc' : 'cedula');
+        setCliNombre(exact.nombre);
+        setCliEmail(exact.email ?? '');
+        setCliTelefono(exact.telefono ?? '');
+        setCliDireccion(exact.direccion ?? '');
+      }
+    } finally {
+      setSearchingClient(false);
+    }
+  }
+
   async function handleCreateCliente(e: React.FormEvent) {
     e.preventDefault();
+    if (matchedClient) {
+      if (!clientes.some((c) => c.id === matchedClient.id)) {
+        setClientes((prev) => [...prev, matchedClient]);
+      }
+      setSelectedClienteId(matchedClient.id);
+      toast.success(`Cliente seleccionado: ${matchedClient.nombre}`);
+      setNewClientModal(false);
+      return;
+    }
+
     const res = await fetch('/api/clientes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -910,11 +967,21 @@ export function PosTerminal() {
                     required
                     placeholder="10 o 13 dígitos"
                     value={cliIdent}
-                    onChange={(e) => setCliIdent(e.target.value.replace(/\D/g, '').slice(0, 13))}
+                    onChange={(e) => lookupClientByIdent(e.target.value)}
                     className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm font-mono"
                   />
                 </div>
               </div>
+              {searchingClient && (
+                <p className="text-xs text-muted-foreground">
+                  Buscando cliente en facturas anteriores...
+                </p>
+              )}
+              {matchedClient && (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 font-medium">
+                  ✓ Cliente encontrado: datos cargados automáticamente de su compra anterior.
+                </div>
+              )}
               <div>
                 <label className="text-xs font-medium block mb-1">
                   Nombre o Razón Social *
@@ -969,7 +1036,7 @@ export function PosTerminal() {
                   type="submit"
                   className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground cursor-pointer"
                 >
-                  Guardar cliente
+                  {matchedClient ? 'Usar este cliente' : 'Guardar cliente'}
                 </button>
               </div>
             </form>
