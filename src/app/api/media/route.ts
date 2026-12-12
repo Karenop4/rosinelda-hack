@@ -1,11 +1,24 @@
 import { NextResponse } from 'next/server';
 import { get } from '@vercel/blob';
 
+function isValidVercelBlobUrl(rawUrl: string | null): rawUrl is string {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname.endsWith('.blob.vercel-storage.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const blobUrl = searchParams.get('url');
 
-  if (!blobUrl || !blobUrl.includes('.blob.vercel-storage.com/')) {
+  if (!isValidVercelBlobUrl(blobUrl)) {
     return NextResponse.json({ error: 'URL inválida' }, { status: 400 });
   }
 
@@ -15,10 +28,17 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Archivo no encontrado' }, { status: 404 });
     }
 
+    const rawContentType = result.blob.contentType || 'application/octet-stream';
+    const safeContentType = rawContentType.includes('svg')
+      ? 'application/octet-stream'
+      : rawContentType;
+
     return new NextResponse(result.stream, {
       status: 200,
       headers: {
-        'Content-Type': result.blob.contentType || 'application/octet-stream',
+        'Content-Type': safeContentType,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
         'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable',
         'CDN-Cache-Control': 'public, max-age=31536000, immutable',
         'Vercel-CDN-Cache-Control': 'public, max-age=31536000, immutable',

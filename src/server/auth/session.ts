@@ -14,9 +14,17 @@ export interface SessionPayload {
 }
 
 function getSecretKey(): Uint8Array {
-  const secret =
-    process.env.AUTH_SECRET || 'dev-fallback-secret-change-in-production-32-chars';
-  return new TextEncoder().encode(secret);
+  const secret = process.env.AUTH_SECRET;
+  if (process.env.NODE_ENV === 'production') {
+    if (!secret || secret.length < 32) {
+      throw new Error(
+        'AUTH_SECRET debe estar definido y tener al menos 32 caracteres en producción.',
+      );
+    }
+    return new TextEncoder().encode(secret);
+  }
+  const devSecret = secret || 'dev-fallback-secret-change-in-production-32-chars';
+  return new TextEncoder().encode(devSecret);
 }
 
 export async function signSessionToken(payload: SessionPayload): Promise<string> {
