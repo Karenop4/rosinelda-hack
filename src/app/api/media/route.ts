@@ -19,7 +19,9 @@ export async function GET(request: Request) {
       status: 200,
       headers: {
         'Content-Type': result.blob.contentType || 'application/octet-stream',
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable',
+        'CDN-Cache-Control': 'public, max-age=31536000, immutable',
+        'Vercel-CDN-Cache-Control': 'public, max-age=31536000, immutable',
       },
     });
   } catch (error) {
