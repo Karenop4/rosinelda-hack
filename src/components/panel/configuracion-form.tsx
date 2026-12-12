@@ -1,13 +1,25 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { upload } from '@vercel/blob/client';
 import { toast } from 'sonner';
-import { Save, Upload, Loader2, ExternalLink } from 'lucide-react';
+import { Save, Upload, Loader2, ExternalLink, Film, Trash2, Sparkles } from 'lucide-react';
+
+interface ProductoOption {
+  id: number;
+  nombre: string;
+  categoriaNombre: string;
+  activo: number;
+}
 
 export function ConfiguracionForm() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [uploadingHero, setUploadingHero] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+
+  const [productos, setProductos] = useState<ProductoOption[]>([]);
+  const [productoDelDiaId, setProductoDelDiaId] = useState<string>('');
 
   const [ivaPct, setIvaPct] = useState('15');
   const [nombreLocal, setNombreLocal] = useState('La Rosinelda');
@@ -21,10 +33,12 @@ export function ConfiguracionForm() {
   const [heroVideoUrl, setHeroVideoUrl] = useState('');
 
   useEffect(() => {
-    fetch('/api/configuracion', { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((data) => {
-        const c = data.configuracion ?? {};
+    Promise.all([
+      fetch('/api/configuracion', { cache: 'no-store' }).then((r) => r.json()),
+      fetch('/api/productos', { cache: 'no-store' }).then((r) => r.json()),
+    ])
+      .then(([cfgData, prodData]) => {
+        const c = cfgData.configuracion ?? {};
         if (c.iva_bp) setIvaPct(String(Number(c.iva_bp) / 100));
         if (c.nombre_local) setNombreLocal(c.nombre_local);
         if (c.ruc_local) setRucLocal(c.ruc_local);
@@ -35,6 +49,12 @@ export function ConfiguracionForm() {
         if (c.historia) setHistoria(c.historia);
         if (c.hero_image_url) setHeroImageUrl(c.hero_image_url);
         if (c.hero_video_url) setHeroVideoUrl(c.hero_video_url);
+        if (c.producto_del_dia_id) setProductoDelDiaId(c.producto_del_dia_id);
+
+        const activeProds = (prodData.productos ?? []).filter(
+          (p: ProductoOption) => p.activo === 1,
+        );
+        setProductos(activeProds);
       })
       .catch(() => toast.error('No se pudo cargar la configuración.'))
       .finally(() => setLoading(false));
@@ -43,7 +63,7 @@ export function ConfiguracionForm() {
   async function handleUploadHero(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploading(true);
+    setUploadingHero(true);
     try {
       const fd = new FormData();
       fd.append('file', file);
@@ -54,9 +74,31 @@ export function ConfiguracionForm() {
         return;
       }
       setHeroImageUrl(data.url);
-      toast.success('Portada subida a Vercel Blob. Haz clic en Guardar cambios.');
+      toast.success('Portada lista. Haz clic en Guardar cambios.');
     } finally {
-      setUploading(false);
+      setUploadingHero(false);
+    }
+  }
+
+  async function handleUploadVideo(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 30 * 1024 * 1024) {
+      toast.error('El video supera el límite de 30 MB.');
+      return;
+    }
+    setUploadingVideo(true);
+    try {
+      const blob = await upload(`rosinelda/videos/${file.name}`, file, {
+        access: 'public',
+        handleUploadUrl: '/api/uploads/client',
+      });
+      setHeroVideoUrl(`/api/media?url=${encodeURIComponent(blob.url)}`);
+      toast.success('Video subido. Haz clic en Guardar cambios.');
+    } catch {
+      toast.error('No se pudo subir el video. Intenta con un archivo MP4 menor a 30 MB.');
+    } finally {
+      setUploadingVideo(false);
     }
   }
 
@@ -81,7 +123,8 @@ export function ConfiguracionForm() {
           whatsapp: whatsapp.replace(/\D/g, ''),
           horario,
           historia,
-          ...(heroImageUrl ? { hero_image_url: heroImageUrl } : {}),
+          producto_del_dia_id: productoDelDiaId,
+          hero_image_url: heroImageUrl,
           hero_video_url: heroVideoUrl,
         }),
       });
@@ -89,7 +132,7 @@ export function ConfiguracionForm() {
         toast.error('No se pudo guardar la configuración.');
         return;
       }
-      toast.success('Configuración guardada. El nuevo IVA aplicará a ventas nuevas.');
+      toast.success('Configuración guardada correctamente.');
     } finally {
       setSaving(false);
     }
@@ -104,19 +147,37 @@ export function ConfiguracionForm() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Configuración del Local</h1>
         <p className="text-sm text-muted-foreground">
-          Parámetros fiscales simulados (IVA) y datos públicos de La Rosinelda.
+          Personaliza el producto del día, portada, video, WhatsApp y tarifa de IVA.
         </p>
       </div>
 
       <form
         onSubmit={handleSubmit}
-        className="rounded-2xl border border-border bg-card p-6 space-y-4"
+        className="rounded-2xl border border-border bg-card p-6 space-y-5"
       >
+        {/* Producto del día (elección manual del dueño) */}
+        <div className="rounded-xl bg-accent/25 border border-border p-4 space-y-2">
+          <label className="text-xs font-bold flex items-center gap-1.5">
+            <Sparkles className="h-4 w-4 text-primary" />
+            Producto del día (se destaca en la portada del sitio público)
+          </label>
+          <select
+            value={productoDelDiaId}
+            onChange={(e) => setProductoDelDiaId(e.target.value)}
+            className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm"
+          >
+            <option value="">Automático (sabor más vendido de la semana)</option>
+            {productos.map((p) => (
+              <option key={p.id} value={String(p.id)}>
+                {p.nombre} ({p.categoriaNombre})
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="text-xs font-medium block mb-1">
-              Tarifa de IVA (%) *
-            </label>
+            <label className="text-xs font-medium block mb-1">Tarifa de IVA (%) *</label>
             <input
               type="number"
               step="0.5"
@@ -132,7 +193,7 @@ export function ConfiguracionForm() {
             </p>
           </div>
           <div>
-            <label className="text-xs font-medium block mb-1">RUC ficticio</label>
+            <label className="text-xs font-medium block mb-1">RUC del local</label>
             <input
               required
               value={rucLocal}
@@ -182,7 +243,7 @@ export function ConfiguracionForm() {
           </div>
           <div>
             <label className="text-xs font-medium block mb-1">
-              WhatsApp (solo dígitos con código de país, ej. 593991234567)
+              WhatsApp (ej. 593991234567)
             </label>
             <div className="flex gap-2">
               <input
@@ -197,7 +258,6 @@ export function ConfiguracionForm() {
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-medium hover:bg-muted"
-                  title="Probar enlace WhatsApp"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   Probar
@@ -208,53 +268,82 @@ export function ConfiguracionForm() {
         </div>
 
         {/* Portada Hero */}
-        <div className="rounded-xl border border-border p-3 flex items-center gap-4">
+        <div className="rounded-xl border border-border p-3.5 flex items-center gap-4">
           {heroImageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={heroImageUrl}
               alt="Portada"
-              className="h-16 w-24 rounded-xl object-cover bg-muted"
+              className="h-16 w-24 rounded-xl object-cover bg-muted shrink-0"
             />
           ) : (
-            <div className="h-16 w-24 rounded-xl bg-muted flex items-center justify-center text-[11px] text-muted-foreground">
-              Sin portada
+            <div className="h-16 w-24 rounded-xl bg-muted flex items-center justify-center text-[11px] text-muted-foreground shrink-0">
+              Sin foto
             </div>
           )}
           <div className="flex-1 space-y-1">
-            <p className="text-xs font-medium">Imagen de portada del sitio público</p>
+            <p className="text-xs font-semibold">Foto de portada del sitio público</p>
             <label className="inline-flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-medium hover:bg-background cursor-pointer">
-              {uploading ? (
+              {uploadingHero ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Upload className="h-3.5 w-3.5" />
               )}
-              {uploading ? 'Subiendo...' : 'Subir portada'}
+              {uploadingHero ? 'Subiendo...' : 'Elegir foto'}
               <input
                 type="file"
                 accept="image/*"
                 className="hidden"
                 onChange={handleUploadHero}
-                disabled={uploading}
+                disabled={uploadingHero}
               />
             </label>
           </div>
         </div>
 
-        <div>
-          <label className="text-xs font-medium block mb-1">
-            Video promocional / Producto del día (URL en Vercel Blob)
-          </label>
-          <input
-            value={heroVideoUrl}
-            onChange={(e) => setHeroVideoUrl(e.target.value)}
-            placeholder="/api/media?url=..."
-            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs font-mono"
-          />
-          <p className="text-[11px] text-muted-foreground mt-1">
-            Para subir un video .mp4 grande desde tu PC ejecuta:{' '}
-            <code>pnpm exec tsx --env-file=.env.local scripts/upload-video.ts &quot;ruta/al/video.mp4&quot;</code>
-          </p>
+        {/* Video promocional simple */}
+        <div className="rounded-xl border border-border p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold flex items-center gap-1.5">
+              <Film className="h-4 w-4 text-primary" />
+              Video promocional de portada (MP4, máx. 30 MB)
+            </p>
+            <div className="flex items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-medium hover:bg-background cursor-pointer">
+                {uploadingVideo ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" />
+                )}
+                {uploadingVideo ? 'Subiendo video...' : 'Subir video'}
+                <input
+                  type="file"
+                  accept="video/mp4,video/webm"
+                  className="hidden"
+                  onChange={handleUploadVideo}
+                  disabled={uploadingVideo}
+                />
+              </label>
+              {heroVideoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setHeroVideoUrl('')}
+                  className="p-1.5 rounded-lg text-destructive hover:bg-destructive/10 cursor-pointer"
+                  title="Quitar video"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </div>
+          {heroVideoUrl && (
+            <video
+              src={heroVideoUrl}
+              controls
+              muted
+              className="w-full max-h-48 rounded-xl bg-black object-cover"
+            />
+          )}
         </div>
 
         <div>
@@ -272,7 +361,7 @@ export function ConfiguracionForm() {
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || uploadingHero || uploadingVideo}
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 cursor-pointer"
           >
             <Save className="h-4 w-4" />
