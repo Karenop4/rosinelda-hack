@@ -5,12 +5,15 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       <header className="sticky top-0 z-40 border-b border-border bg-card/90 backdrop-blur">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <Link href="/" className="shrink-0 flex items-center gap-2">
+          <Link
+            href="/"
+            className="shrink-0 flex items-center gap-2 rounded-xl bg-border/45 px-2.5 py-1 border border-border/70"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/vibe/logo.svg"
               alt="La Rosinelda"
-              className="h-12 w-auto object-contain"
+              className="h-11 w-auto object-contain"
             />
           </Link>
 
@@ -59,15 +62,35 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       <footer className="border-t border-border bg-card mt-16">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
           <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/vibe/logo.svg"
-              alt="La Rosinelda"
-              className="h-10 w-auto object-contain"
-            />
+            <span className="inline-flex items-center rounded-xl bg-border/45 px-2 py-1 border border-border/70">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/vibe/logo.svg"
+                alt="La Rosinelda"
+                className="h-9 w-auto object-contain"
+              />
+            </span>
             <span>· Heladería, Frutería y Cafetería desde 1988 · Ibarra, Ecuador</span>
           </div>
-          <p>VibeThon 2026 · IEEE Computer Society UTN SBC</p>
+          <div className="flex items-center gap-4">
+            <a
+              href="https://www.instagram.com/rosinelda_ec"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-foreground hover:text-primary transition"
+            >
+              Instagram
+            </a>
+            <a
+              href="https://www.facebook.com/rosineldaec/?locale=es_LA"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-foreground hover:text-primary transition"
+            >
+              Facebook
+            </a>
+            <span>· VibeThon 2026</span>
+          </div>
         </div>
       </footer>
     </div>

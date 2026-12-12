@@ -14,6 +14,15 @@ export default async function ContactoPage() {
   const horario = cfg.get('horario') || 'Lunes a Domingo · 09:00 a 20:30';
   const telefono = cfg.get('telefono') || '06-295-1988';
   const whatsapp = cfg.get('whatsapp') || '593991234567';
+  let redes = {
+    instagram: 'https://www.instagram.com/rosinelda_ec',
+    facebook: 'https://www.facebook.com/rosineldaec/?locale=es_LA',
+  };
+  try {
+    const parsed = JSON.parse(cfg.get('redes') || '{}');
+    if (parsed.instagram) redes.instagram = parsed.instagram;
+    if (parsed.facebook) redes.facebook = parsed.facebook;
+  } catch {}
 
   return (
     <PublicShell>
@@ -80,6 +89,26 @@ export default async function ContactoPage() {
                 <ExternalLink className="h-4 w-4" />
                 Ver ubicación en mapa
               </a>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <a
+                  href={redes.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-muted px-4 py-2.5 text-xs font-semibold hover:bg-border/50 transition"
+                >
+                  Instagram
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                <a
+                  href={redes.facebook}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-muted px-4 py-2.5 text-xs font-semibold hover:bg-border/50 transition"
+                >
+                  Facebook
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
             </div>
           </div>
         </div>

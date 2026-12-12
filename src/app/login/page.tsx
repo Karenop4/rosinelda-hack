@@ -40,7 +40,10 @@ export default function LoginPage() {
     <main className="min-h-screen bg-background flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-sm space-y-6">
         <div className="flex flex-col items-center text-center space-y-2">
-          <Link href="/">
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center rounded-2xl bg-border/45 p-3 border border-border/70"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/vibe/logo.svg"

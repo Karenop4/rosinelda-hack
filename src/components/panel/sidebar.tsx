@@ -62,9 +62,13 @@ export function PanelSidebar({
     <div className="flex h-full flex-col justify-between bg-card border-r border-border p-4">
       <div className="space-y-6">
         <div className="flex items-center justify-between px-2">
-          <Link href="/panel" onClick={() => setOpen(false)} className="flex items-center gap-2">
+          <Link
+            href="/panel"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 rounded-xl bg-border/45 px-2.5 py-1 border border-border/70"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/vibe/logo.svg" alt="La Rosinelda" className="h-11 w-auto object-contain" />
+            <img src="/vibe/logo.svg" alt="La Rosinelda" className="h-10 w-auto object-contain" />
             <span className="font-bold text-sm tracking-tight">La Rosinelda</span>
           </Link>
           <button
@@ -155,9 +159,12 @@ export function PanelSidebar({
     <>
       {/* Topbar móvil */}
       <div className="md:hidden flex items-center justify-between border-b border-border bg-card px-4 py-3">
-        <Link href="/panel" className="flex items-center gap-2">
+        <Link
+          href="/panel"
+          className="flex items-center gap-2 rounded-xl bg-border/45 px-2 py-1 border border-border/70"
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/vibe/logo.svg" alt="La Rosinelda" className="h-10 w-auto object-contain" />
+          <img src="/vibe/logo.svg" alt="La Rosinelda" className="h-9 w-auto object-contain" />
           <span className="font-bold text-sm">La Rosinelda</span>
         </Link>
         <button

@@ -97,9 +97,8 @@ async function seed() {
     {
       clave: 'redes',
       valor: JSON.stringify({
-        instagram: 'https://instagram.com/larosinelda',
-        facebook: 'https://facebook.com/larosinelda',
-        tiktok: 'https://tiktok.com/@larosinelda',
+        instagram: 'https://www.instagram.com/rosinelda_ec',
+        facebook: 'https://www.facebook.com/rosineldaec/?locale=es_LA',
       }),
     },
   ];
