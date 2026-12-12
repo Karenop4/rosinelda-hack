@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { toast } from 'sonner';
-import { Plus, Tag, Pencil, CheckCircle2, XCircle } from 'lucide-react';
+import { Plus, Tag, Pencil, CheckCircle2, XCircle, Upload, Loader2 } from 'lucide-react';
 
 interface Promocion {
   id: number;
@@ -31,6 +31,8 @@ export function PromocionesManager() {
     new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
   );
   const [activa, setActiva] = useState(true);
+  const [imagenUrl, setImagenUrl] = useState('/vibe/placeholder-helado.svg');
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -59,6 +61,7 @@ export function PromocionesManager() {
     setFechaInicio(new Date().toISOString().slice(0, 10));
     setFechaFin(new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
     setActiva(true);
+    setImagenUrl('/vibe/placeholder-helado.svg');
     setModalOpen(true);
   }
 
@@ -66,6 +69,7 @@ export function PromocionesManager() {
     setEditing(p);
     setTitulo(p.titulo);
     setDescripcion(p.descripcion);
+    setImagenUrl(p.imagenUrl || '/vibe/placeholder-helado.svg');
     setTipoDescuento(p.tipoDescuento);
     setValorDescuento(
       p.tipoDescuento === 'porcentaje'
@@ -78,6 +82,26 @@ export function PromocionesManager() {
     setFechaFin(p.fechaFin);
     setActiva(p.activa === 1);
     setModalOpen(true);
+  }
+
+  async function handleUploadImage(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/uploads', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data?.error?.message || 'Error al subir la imagen.');
+        return;
+      }
+      setImagenUrl(data.url);
+      toast.success('Imagen subida a Vercel Blob.');
+    } finally {
+      setUploading(false);
+    }
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -95,6 +119,7 @@ export function PromocionesManager() {
       const payload = {
         titulo,
         descripcion,
+        imagenUrl,
         tipoDescuento,
         valorDescuento: valorInt,
         fechaInicio,
@@ -298,6 +323,34 @@ export function PromocionesManager() {
                   />
                 </div>
               </div>
+              {/* Imagen de la promoción */}
+              <div className="rounded-xl border border-border p-3 flex items-center gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={imagenUrl || '/vibe/placeholder-helado.svg'}
+                  alt="Preview promoción"
+                  className="h-16 w-16 rounded-xl object-cover bg-muted"
+                />
+                <div className="flex-1 space-y-1">
+                  <p className="text-xs font-medium">Imagen promocional (máx. 4 MB)</p>
+                  <label className="inline-flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-medium hover:bg-background cursor-pointer">
+                    {uploading ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    {uploading ? 'Subiendo...' : 'Subir imagen'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleUploadImage}
+                      disabled={uploading}
+                    />
+                  </label>
+                </div>
+              </div>
+
               <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
                 <input
                   type="checkbox"

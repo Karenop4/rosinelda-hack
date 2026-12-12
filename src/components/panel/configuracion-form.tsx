@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Save } from 'lucide-react';
+import { Save, Upload, Loader2, ExternalLink } from 'lucide-react';
 
 export function ConfiguracionForm() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const [ivaPct, setIvaPct] = useState('15');
   const [nombreLocal, setNombreLocal] = useState('La Rosinelda');
@@ -16,6 +17,7 @@ export function ConfiguracionForm() {
   const [whatsapp, setWhatsapp] = useState('');
   const [horario, setHorario] = useState('');
   const [historia, setHistoria] = useState('');
+  const [heroImageUrl, setHeroImageUrl] = useState('');
 
   useEffect(() => {
     fetch('/api/configuracion', { cache: 'no-store' })
@@ -30,10 +32,31 @@ export function ConfiguracionForm() {
         if (c.whatsapp) setWhatsapp(c.whatsapp);
         if (c.horario) setHorario(c.horario);
         if (c.historia) setHistoria(c.historia);
+        if (c.hero_image_url) setHeroImageUrl(c.hero_image_url);
       })
       .catch(() => toast.error('No se pudo cargar la configuración.'))
       .finally(() => setLoading(false));
   }, []);
+
+  async function handleUploadHero(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/uploads', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data?.error?.message || 'Error al subir la portada.');
+        return;
+      }
+      setHeroImageUrl(data.url);
+      toast.success('Portada subida a Vercel Blob. Haz clic en Guardar cambios.');
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -53,9 +76,10 @@ export function ConfiguracionForm() {
           ruc_local: rucLocal,
           direccion,
           telefono,
-          whatsapp,
+          whatsapp: whatsapp.replace(/\D/g, ''),
           horario,
           historia,
+          ...(heroImageUrl ? { hero_image_url: heroImageUrl } : {}),
         }),
       });
       if (!res.ok) {
@@ -155,14 +179,62 @@ export function ConfiguracionForm() {
           </div>
           <div>
             <label className="text-xs font-medium block mb-1">
-              WhatsApp (código país + número)
+              WhatsApp (solo dígitos con código de país, ej. 593991234567)
             </label>
-            <input
-              value={whatsapp}
-              onChange={(e) => setWhatsapp(e.target.value)}
-              placeholder="593991234567"
-              className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm font-mono"
+            <div className="flex gap-2">
+              <input
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, ''))}
+                placeholder="593991234567"
+                className="flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm font-mono"
+              />
+              {whatsapp && (
+                <a
+                  href={`https://wa.me/${whatsapp.replace(/\D/g, '')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-xl border border-border px-3 py-2 text-xs font-medium hover:bg-muted"
+                  title="Probar enlace WhatsApp"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Probar
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Portada Hero */}
+        <div className="rounded-xl border border-border p-3 flex items-center gap-4">
+          {heroImageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={heroImageUrl}
+              alt="Portada"
+              className="h-16 w-24 rounded-xl object-cover bg-muted"
             />
+          ) : (
+            <div className="h-16 w-24 rounded-xl bg-muted flex items-center justify-center text-[11px] text-muted-foreground">
+              Sin portada
+            </div>
+          )}
+          <div className="flex-1 space-y-1">
+            <p className="text-xs font-medium">Imagen de portada del sitio público</p>
+            <label className="inline-flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-medium hover:bg-background cursor-pointer">
+              {uploading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5" />
+              )}
+              {uploading ? 'Subiendo...' : 'Subir portada'}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleUploadHero}
+                disabled={uploading}
+              />
+            </label>
           </div>
         </div>
 
