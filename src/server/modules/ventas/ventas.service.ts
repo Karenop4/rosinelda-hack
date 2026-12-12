@@ -17,6 +17,11 @@ import {
 import { calcularTotales } from '@/lib/money';
 import { AppError } from '@/server/lib/errors';
 import { pagoInputSchema, simularPago } from '@/server/modules/pagos/pagos.service';
+import {
+  registrarAuditoria,
+  type AuditActor,
+  type AuditRequestMeta,
+} from '@/server/modules/auditoria/auditoria.service';
 
 export const descuentoSchema = z
   .discriminatedUnion('tipo', [
@@ -189,6 +194,7 @@ export async function ejecutarCheckout(
   input: CheckoutInput,
   usuarioId: number,
   db: DbInstance = defaultDb,
+  auditContext?: { actor?: AuditActor; meta?: AuditRequestMeta },
 ) {
   const parsed = checkoutInputSchema.parse(input);
 
@@ -269,6 +275,21 @@ export async function ejecutarCheckout(
       tarjetaUltimos4: sim.tarjetaUltimos4,
       referencia: sim.referencia,
       usuarioId,
+    });
+
+    await registrarAuditoria(db, {
+      entidad: 'intentos_pago',
+      entidadId: parsed.checkoutId,
+      accion: 'crear',
+      actor: auditContext?.actor ?? { userId: usuarioId },
+      despues: {
+        estado: 'rechazado',
+        metodo: parsed.pago.metodo,
+        montoCentavos: cotizacion.totales.totalCentavos,
+        motivoRechazo: sim.motivoRechazo,
+      },
+      motivo: sim.motivoRechazo,
+      meta: auditContext?.meta,
     });
 
     throw new AppError(
@@ -409,6 +430,21 @@ export async function ejecutarCheckout(
         tarjetaUltimos4: sim.tarjetaUltimos4,
         referencia: sim.referencia,
         usuarioId,
+      });
+
+      await registrarAuditoria(tx, {
+        entidad: 'ventas',
+        entidadId: venta.id,
+        accion: 'crear',
+        actor: auditContext?.actor ?? { userId: usuarioId },
+        despues: {
+          ventaId: venta.id,
+          facturaId: factura.id,
+          facturaNumero: factura.numero,
+          totalCentavos: venta.totalCentavos,
+          formaPago: venta.formaPago,
+        },
+        meta: auditContext?.meta,
       });
 
       return {

@@ -18,6 +18,9 @@ export const usuarios = sqliteTable('usuarios', {
   createdAt: text('created_at')
     .notNull()
     .default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at'),
+  createdBy: integer('created_by'),
+  updatedBy: integer('updated_by'),
 });
 
 export const categorias = sqliteTable('categorias', {
@@ -28,6 +31,10 @@ export const categorias = sqliteTable('categorias', {
   }).notNull(),
   orden: integer('orden').notNull().default(0),
   activo: integer('activo').notNull().default(1),
+  createdAt: text('created_at'),
+  updatedAt: text('updated_at'),
+  createdBy: integer('created_by'),
+  updatedBy: integer('updated_by'),
 });
 
 export const productos = sqliteTable(
@@ -49,6 +56,8 @@ export const productos = sqliteTable(
     updatedAt: text('updated_at')
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
+    createdBy: integer('created_by'),
+    updatedBy: integer('updated_by'),
   },
   (table) => [index('idx_productos_categoria_activo').on(table.categoriaId, table.activo)],
 );
@@ -63,6 +72,10 @@ export const insumos = sqliteTable(
     stockMinimo: integer('stock_minimo').notNull().default(0),
     costoUnitarioCentavos: integer('costo_unitario_centavos'),
     activo: integer('activo').notNull().default(1),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+    createdBy: integer('created_by'),
+    updatedBy: integer('updated_by'),
   },
   (table) => [
     check('chk_insumos_stock_actual_non_negative', sql`${table.stockActual} >= 0`),
@@ -81,6 +94,10 @@ export const recetas = sqliteTable(
       .notNull()
       .references(() => insumos.id),
     cantidad: integer('cantidad').notNull(),
+    createdAt: text('created_at'),
+    updatedAt: text('updated_at'),
+    createdBy: integer('created_by'),
+    updatedBy: integer('updated_by'),
   },
   (table) => [
     uniqueIndex('uq_recetas_producto_insumo').on(table.productoId, table.insumoId),
@@ -101,6 +118,9 @@ export const clientes = sqliteTable('clientes', {
   createdAt: text('created_at')
     .notNull()
     .default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at'),
+  createdBy: integer('created_by'),
+  updatedBy: integer('updated_by'),
 });
 
 export const ventas = sqliteTable(
@@ -133,6 +153,8 @@ export const ventas = sqliteTable(
   (table) => [
     index('idx_ventas_created_at').on(table.createdAt),
     index('idx_ventas_estado').on(table.estado),
+    index('idx_ventas_estado_created').on(table.estado, table.createdAt),
+    index('idx_ventas_usuario_created').on(table.usuarioId, table.createdAt),
   ],
 );
 
@@ -264,9 +286,69 @@ export const promociones = sqliteTable('promociones', {
   createdAt: text('created_at')
     .notNull()
     .default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at'),
+  createdBy: integer('created_by'),
+  updatedBy: integer('updated_by'),
 });
 
 export const configuracion = sqliteTable('configuracion', {
   clave: text('clave').primaryKey(),
   valor: text('valor').notNull(),
+  updatedAt: text('updated_at'),
+  updatedBy: integer('updated_by'),
 });
+
+export const auditLog = sqliteTable(
+  'audit_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    entidad: text('entidad').notNull(),
+    entidadId: text('entidad_id'),
+    accion: text('accion', {
+      enum: [
+        'crear',
+        'editar',
+        'desactivar',
+        'anular',
+        'login',
+        'login_fallido',
+        'logout',
+        'ingreso_stock',
+        'ajuste_stock',
+        'cambio_configuracion',
+      ],
+    }).notNull(),
+    usuarioId: integer('usuario_id').references(() => usuarios.id),
+    usuarioEmail: text('usuario_email'),
+    rol: text('rol'),
+    antes: text('antes'),
+    despues: text('despues'),
+    motivo: text('motivo'),
+    requestId: text('request_id'),
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index('idx_audit_log_created_at').on(table.createdAt),
+    index('idx_audit_log_entidad').on(table.entidad, table.entidadId),
+    index('idx_audit_log_usuario').on(table.usuarioId),
+    index('idx_audit_log_accion').on(table.accion),
+  ],
+);
+
+export const loginAttempts = sqliteTable(
+  'login_attempts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    clave: text('clave').notNull(),
+    ip: text('ip'),
+    email: text('email'),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [index('idx_login_attempts_clave_created').on(table.clave, table.createdAt)],
+);

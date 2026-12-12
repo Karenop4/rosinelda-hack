@@ -6,6 +6,10 @@ import { db } from '@/server/db/client';
 import { productos, recetas } from '@/server/db/schema';
 import { requireRole } from '@/server/auth/guard';
 import { AppError, handleApiError } from '@/server/lib/errors';
+import {
+  extractRequestMeta,
+  registrarAuditoria,
+} from '@/server/modules/auditoria/auditoria.service';
 
 const patchProductoSchema = z.object({
   nombre: z.string().trim().min(2).max(120).optional(),
@@ -22,7 +26,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireRole('admin');
+    const admin = await requireRole('admin');
     const { id } = await context.params;
     const productoId = Number(id);
     if (!Number.isInteger(productoId) || productoId <= 0) {
@@ -49,15 +53,39 @@ export async function PATCH(
       }
     }
 
-    const [updated] = await db
-      .update(productos)
-      .set({ ...data, updatedAt: new Date().toISOString() })
-      .where(eq(productos.id, productoId))
-      .returning();
+    const updated = await db.transaction(async (tx) => {
+      const [antes] = await tx
+        .select()
+        .from(productos)
+        .where(eq(productos.id, productoId))
+        .limit(1);
 
-    if (!updated) {
-      throw new AppError(404, 'NOT_FOUND', 'Producto no encontrado.');
-    }
+      if (!antes) {
+        throw new AppError(404, 'NOT_FOUND', 'Producto no encontrado.');
+      }
+
+      const [nextProd] = await tx
+        .update(productos)
+        .set({
+          ...data,
+          updatedAt: new Date().toISOString(),
+          updatedBy: admin.userId,
+        })
+        .where(eq(productos.id, productoId))
+        .returning();
+
+      await registrarAuditoria(tx, {
+        entidad: 'productos',
+        entidadId: productoId,
+        accion: data.activo === 0 && antes.activo === 1 ? 'desactivar' : 'editar',
+        actor: admin,
+        antes,
+        despues: nextProd,
+        meta: extractRequestMeta(request),
+      });
+
+      return nextProd;
+    });
 
     revalidatePath('/');
     revalidatePath('/menu');

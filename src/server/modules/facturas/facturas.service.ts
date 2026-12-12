@@ -8,6 +8,11 @@ import {
   ventas,
 } from '@/server/db/schema';
 import { AppError } from '@/server/lib/errors';
+import {
+  registrarAuditoria,
+  type AuditActor,
+  type AuditRequestMeta,
+} from '@/server/modules/auditoria/auditoria.service';
 
 export const anularFacturaSchema = z.object({
   motivo: z
@@ -24,6 +29,7 @@ export async function anularFactura(
   motivo: string,
   adminUserId: number,
   db: DbInstance = defaultDb,
+  auditContext?: { actor?: AuditActor; meta?: AuditRequestMeta },
 ) {
   const parsed = anularFacturaSchema.parse({ motivo });
 
@@ -52,8 +58,12 @@ export async function anularFactura(
         anuladaPor: adminUserId,
         anuladaAt: nowIso,
       })
-      .where(eq(facturas.id, facturaId))
+      .where(and(eq(facturas.id, facturaId), eq(facturas.estado, 'emitida')))
       .returning();
+
+    if (!updatedFactura) {
+      throw new AppError(409, 'ALREADY_VOIDED', 'Esta factura ya se encuentra anulada.');
+    }
 
     await tx
       .update(ventas)
@@ -96,6 +106,17 @@ export async function anularFactura(
         });
       }
     }
+
+    await registrarAuditoria(tx, {
+      entidad: 'facturas',
+      entidadId: factura.id,
+      accion: 'anular',
+      actor: auditContext?.actor ?? { userId: adminUserId, rol: 'admin' },
+      antes: { estado: factura.estado, numero: factura.numero, totalCentavos: factura.totalCentavos },
+      despues: { estado: updatedFactura.estado, anuladaPor: adminUserId, anuladaAt: nowIso },
+      motivo: parsed.motivo,
+      meta: auditContext?.meta,
+    });
 
     return updatedFactura;
   });

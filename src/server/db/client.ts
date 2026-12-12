@@ -17,6 +17,9 @@ export const libsqlClient =
     authToken: authToken || undefined,
   });
 
+// Activar claves foráneas en SQLite/libSQL
+void libsqlClient.execute('PRAGMA foreign_keys = ON').catch(() => {});
+
 export const db =
   globalForDb.db ?? drizzle(libsqlClient, { schema });
 

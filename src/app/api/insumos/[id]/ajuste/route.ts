@@ -5,6 +5,10 @@ import { db } from '@/server/db/client';
 import { insumos, movimientosInventario } from '@/server/db/schema';
 import { requireRole } from '@/server/auth/guard';
 import { AppError, handleApiError } from '@/server/lib/errors';
+import {
+  extractRequestMeta,
+  registrarAuditoria,
+} from '@/server/modules/auditoria/auditoria.service';
 
 const ajusteSchema = z.object({
   cantidad: z
@@ -76,6 +80,17 @@ export async function POST(
           nota,
         })
         .returning();
+
+      await registrarAuditoria(tx, {
+        entidad: 'insumos',
+        entidadId: insumoId,
+        accion: 'ajuste_stock',
+        actor: admin,
+        antes: { stockActual: existing.stockActual },
+        despues: { stockActual: updated.stockActual, cantidad },
+        motivo: nota,
+        meta: extractRequestMeta(request),
+      });
 
       return { insumo: updated, movimiento: mov };
     });

@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
-import { asc, eq } from 'drizzle-orm';
+import { asc } from 'drizzle-orm';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/server/db/client';
 import { categorias, insumos, productos, recetas } from '@/server/db/schema';
 import { requireRole, requireUser } from '@/server/auth/guard';
 import { AppError, handleApiError } from '@/server/lib/errors';
+import {
+  extractRequestMeta,
+  registrarAuditoria,
+} from '@/server/modules/auditoria/auditoria.service';
 
 const createProductoSchema = z.object({
   categoriaId: z.number().int().positive(),
@@ -83,7 +87,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    await requireRole('admin');
+    const admin = await requireRole('admin');
     const body = await request.json();
     const data = createProductoSchema.parse(body);
 
@@ -96,6 +100,7 @@ export async function POST(request: Request) {
       );
     }
 
+    const nowIso = new Date().toISOString();
     const created = await db.transaction(async (tx) => {
       const [prod] = await tx
         .insert(productos)
@@ -107,6 +112,10 @@ export async function POST(request: Request) {
           imagenUrl: data.imagenUrl ?? '/vibe/placeholder-helado.svg',
           activo: data.activo,
           destacado: data.destacado,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          createdBy: admin.userId,
+          updatedBy: admin.userId,
         })
         .returning();
 
@@ -116,9 +125,22 @@ export async function POST(request: Request) {
             productoId: prod.id,
             insumoId: r.insumoId,
             cantidad: r.cantidad,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            createdBy: admin.userId,
+            updatedBy: admin.userId,
           })),
         );
       }
+
+      await registrarAuditoria(tx, {
+        entidad: 'productos',
+        entidadId: prod.id,
+        accion: 'crear',
+        actor: admin,
+        despues: prod,
+        meta: extractRequestMeta(request),
+      });
 
       return prod;
     });
