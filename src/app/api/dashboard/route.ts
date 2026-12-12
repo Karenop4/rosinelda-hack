@@ -26,25 +26,86 @@ export async function GET() {
       baseVentaConds.push(eq(ventas.usuarioId, user.userId));
     }
 
-    // 1. Ventas del día (cantidad y total)
-    const [resumenDia] = await db
-      .select({
-        cantidadVentas: sql<number>`count(*)`,
-        totalCentavos: sql<number>`coalesce(sum(${ventas.totalCentavos}), 0)`,
-      })
-      .from(ventas)
-      .where(and(...baseVentaConds));
+    const topConds = [eq(ventas.estado, 'completada')];
+    if (user.rol === 'cajero') {
+      topConds.push(eq(ventas.usuarioId, user.userId));
+    }
+    const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
 
-    // 2. Total por forma de pago (hoy)
-    const porFormaPagoRows = await db
-      .select({
-        formaPago: ventas.formaPago,
-        cantidad: sql<number>`count(*)`,
-        totalCentavos: sql<number>`coalesce(sum(${ventas.totalCentavos}), 0)`,
-      })
-      .from(ventas)
-      .where(and(...baseVentaConds))
-      .groupBy(ventas.formaPago);
+    const [
+      [resumenDia],
+      porFormaPagoRows,
+      topProductos,
+      insumosBajoStock,
+      [heladoDelDia],
+    ] = await Promise.all([
+      // 1. Ventas del día (cantidad y total)
+      db
+        .select({
+          cantidadVentas: sql<number>`count(*)`,
+          totalCentavos: sql<number>`coalesce(sum(${ventas.totalCentavos}), 0)`,
+        })
+        .from(ventas)
+        .where(and(...baseVentaConds)),
+      // 2. Total por forma de pago (hoy)
+      db
+        .select({
+          formaPago: ventas.formaPago,
+          cantidad: sql<number>`count(*)`,
+          totalCentavos: sql<number>`coalesce(sum(${ventas.totalCentavos}), 0)`,
+        })
+        .from(ventas)
+        .where(and(...baseVentaConds))
+        .groupBy(ventas.formaPago),
+      // 3. Productos más vendidos (top 5 por cantidad, ventas completadas)
+      db
+        .select({
+          productoId: ventaDetalle.productoId,
+          nombreProducto: ventaDetalle.nombreProducto,
+          unidades: sql<number>`sum(${ventaDetalle.cantidad})`,
+          totalCentavos: sql<number>`sum(${ventaDetalle.totalLineaCentavos})`,
+        })
+        .from(ventaDetalle)
+        .innerJoin(ventas, eq(ventaDetalle.ventaId, ventas.id))
+        .where(and(...topConds))
+        .groupBy(ventaDetalle.productoId, ventaDetalle.nombreProducto)
+        .orderBy(desc(sql`sum(${ventaDetalle.cantidad})`))
+        .limit(5),
+      // 4. Insumos con stock bajo
+      db
+        .select({
+          id: insumos.id,
+          nombre: insumos.nombre,
+          unidad: insumos.unidad,
+          stockActual: insumos.stockActual,
+          stockMinimo: insumos.stockMinimo,
+        })
+        .from(insumos)
+        .where(
+          sql`${insumos.activo} = 1 AND ${insumos.stockActual} <= ${insumos.stockMinimo}`,
+        ),
+      // 5. Extra: Helado del día (sabor más vendido últimos 7 días)
+      db
+        .select({
+          productoId: productos.id,
+          nombre: productos.nombre,
+          unidades: sql<number>`sum(${ventaDetalle.cantidad})`,
+        })
+        .from(ventaDetalle)
+        .innerJoin(ventas, eq(ventaDetalle.ventaId, ventas.id))
+        .innerJoin(productos, eq(ventaDetalle.productoId, productos.id))
+        .innerJoin(categorias, eq(productos.categoriaId, categorias.id))
+        .where(
+          and(
+            eq(ventas.estado, 'completada'),
+            gte(ventas.createdAt, sevenDaysAgo),
+            eq(categorias.tipo, 'sabor'),
+          ),
+        )
+        .groupBy(productos.id, productos.nombre)
+        .orderBy(desc(sql`sum(${ventaDetalle.cantidad})`))
+        .limit(1),
+    ]);
 
     const formasPagoMap = new Map(
       porFormaPagoRows.map((r) => [
@@ -64,62 +125,6 @@ export async function GET() {
           totalCentavos: 0,
         },
     );
-
-    // 3. Productos más vendidos (top 5 por cantidad, ventas completadas)
-    const topConds = [eq(ventas.estado, 'completada')];
-    if (user.rol === 'cajero') {
-      topConds.push(eq(ventas.usuarioId, user.userId));
-    }
-    const topProductos = await db
-      .select({
-        productoId: ventaDetalle.productoId,
-        nombreProducto: ventaDetalle.nombreProducto,
-        unidades: sql<number>`sum(${ventaDetalle.cantidad})`,
-        totalCentavos: sql<number>`sum(${ventaDetalle.totalLineaCentavos})`,
-      })
-      .from(ventaDetalle)
-      .innerJoin(ventas, eq(ventaDetalle.ventaId, ventas.id))
-      .where(and(...topConds))
-      .groupBy(ventaDetalle.productoId, ventaDetalle.nombreProducto)
-      .orderBy(desc(sql`sum(${ventaDetalle.cantidad})`))
-      .limit(5);
-
-    // 4. Insumos con stock bajo
-    const insumosBajoStock = await db
-      .select({
-        id: insumos.id,
-        nombre: insumos.nombre,
-        unidad: insumos.unidad,
-        stockActual: insumos.stockActual,
-        stockMinimo: insumos.stockMinimo,
-      })
-      .from(insumos)
-      .where(
-        sql`${insumos.activo} = 1 AND ${insumos.stockActual} <= ${insumos.stockMinimo}`,
-      );
-
-    // 5. Extra: Helado del día (sabor más vendido últimos 7 días)
-    const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
-    const [heladoDelDia] = await db
-      .select({
-        productoId: productos.id,
-        nombre: productos.nombre,
-        unidades: sql<number>`sum(${ventaDetalle.cantidad})`,
-      })
-      .from(ventaDetalle)
-      .innerJoin(ventas, eq(ventaDetalle.ventaId, ventas.id))
-      .innerJoin(productos, eq(ventaDetalle.productoId, productos.id))
-      .innerJoin(categorias, eq(productos.categoriaId, categorias.id))
-      .where(
-        and(
-          eq(ventas.estado, 'completada'),
-          gte(ventas.createdAt, sevenDaysAgo),
-          eq(categorias.tipo, 'sabor'),
-        ),
-      )
-      .groupBy(productos.id, productos.nombre)
-      .orderBy(desc(sql`sum(${ventaDetalle.cantidad})`))
-      .limit(1);
 
     return NextResponse.json({
       fecha: dateLabel,

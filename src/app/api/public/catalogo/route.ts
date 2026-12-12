@@ -9,16 +9,28 @@ export async function GET() {
   try {
     const [cats, prods, cfgRows] = await Promise.all([
       db
-        .select()
+        .select({
+          id: categorias.id,
+          nombre: categorias.nombre,
+          tipo: categorias.tipo,
+        })
         .from(categorias)
         .where(eq(categorias.activo, 1))
         .orderBy(asc(categorias.orden), asc(categorias.nombre)),
       db
-        .select()
+        .select({
+          id: productos.id,
+          categoriaId: productos.categoriaId,
+          nombre: productos.nombre,
+          descripcion: productos.descripcion,
+          precioCentavos: productos.precioCentavos,
+          imagenUrl: productos.imagenUrl,
+          destacado: productos.destacado,
+        })
         .from(productos)
         .where(eq(productos.activo, 1))
         .orderBy(asc(productos.nombre)),
-      db.select().from(configuracion),
+      db.select({ clave: configuracion.clave, valor: configuracion.valor }).from(configuracion),
     ]);
 
     const cfgMap = new Map(cfgRows.map((c) => [c.clave, c.valor]));

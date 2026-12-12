@@ -30,3 +30,36 @@ export function getGuayaquilDayRangeUtc(referenceDate: Date = new Date()): {
     dateLabel: `${year}-${mm}-${dd}`,
   };
 }
+
+export type DashboardRango = 'hoy' | '7d' | 'mes';
+
+/**
+ * Devuelve el rango [startUtc, endUtc) en UTC para 'hoy', '7d' o 'mes'
+ * calculado en zona horaria America/Guayaquil (UTC-5).
+ */
+export function getGuayaquilRangeUtc(
+  rango: DashboardRango,
+  referenceDate: Date = new Date(),
+): { startUtc: string; endUtc: string; label: string } {
+  const shifted = new Date(referenceDate.getTime() + OFFSET_MS);
+  const year = shifted.getUTCFullYear();
+  const month = shifted.getUTCMonth();
+  const day = shifted.getUTCDate();
+
+  const endLocalAsUtcMs = Date.UTC(year, month, day + 1, 0, 0, 0, 0);
+  let startLocalAsUtcMs: number;
+
+  if (rango === '7d') {
+    startLocalAsUtcMs = Date.UTC(year, month, day - 6, 0, 0, 0, 0);
+  } else if (rango === 'mes') {
+    startLocalAsUtcMs = Date.UTC(year, month, 1, 0, 0, 0, 0);
+  } else {
+    startLocalAsUtcMs = Date.UTC(year, month, day, 0, 0, 0, 0);
+  }
+
+  return {
+    startUtc: new Date(startLocalAsUtcMs - OFFSET_MS).toISOString(),
+    endUtc: new Date(endLocalAsUtcMs - OFFSET_MS).toISOString(),
+    label: rango,
+  };
+}
