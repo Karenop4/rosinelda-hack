@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { calcularTotales, formatearDinero, type DescuentoInput } from '@/lib/money';
 import { IceCreamBuilderModal } from './ice-cream-builder';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 
 interface Producto {
   id: number;
@@ -325,25 +326,30 @@ export function PosTerminal() {
         )}
       </div>
 
-      {/* Selector de cliente */}
+      {/* Selector de cliente (buscable) */}
       <div className="px-4 py-3 border-b border-border bg-muted/40 flex items-center gap-2">
-        <select
-          aria-label="Cliente"
-          value={selectedClienteId ?? ''}
-          onChange={(e) =>
-            setSelectedClienteId(e.target.value ? Number(e.target.value) : undefined)
-          }
-          className="flex-1 rounded-xl border border-input bg-background px-2.5 py-2 text-xs"
-        >
-          <option value="">Consumidor final (9999999999999)</option>
-          {clientes
-            .filter((c) => c.identificacion !== '9999999999999')
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nombre} ({c.identificacion})
-              </option>
-            ))}
-        </select>
+        <SearchableSelect
+          ariaLabel="Cliente"
+          className="flex-1"
+          value={selectedClienteId ? String(selectedClienteId) : ''}
+          onChange={(val) => setSelectedClienteId(val ? Number(val) : undefined)}
+          placeholder="Consumidor final (9999999999999)"
+          searchPlaceholder="Buscar por nombre o cédula/RUC..."
+          options={[
+            {
+              value: '',
+              label: 'Consumidor final',
+              sublabel: '9999999999999',
+            },
+            ...clientes
+              .filter((c) => c.identificacion !== '9999999999999')
+              .map((c) => ({
+                value: String(c.id),
+                label: c.nombre,
+                sublabel: c.identificacion,
+              })),
+          ]}
+        />
         <button
           type="button"
           onClick={() => setNewClientModal(true)}

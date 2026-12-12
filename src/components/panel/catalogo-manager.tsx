@@ -13,8 +13,11 @@ import {
   XCircle,
   Loader2,
   FolderPlus,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { formatearDinero } from '@/lib/money';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 
 interface Categoria {
   id: number;
@@ -59,6 +62,8 @@ export function CatalogoManager() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<number | 'all'>('all');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 9;
 
   // Modal producto
   const [modalOpen, setModalOpen] = useState(false);
@@ -276,6 +281,13 @@ export function CatalogoManager() {
     return matchCat && matchSearch;
   });
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paginated = filtered.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -358,8 +370,9 @@ export function CatalogoManager() {
           No hay productos que coincidan con el filtro.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((prod) => (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {paginated.map((prod) => (
             <div
               key={prod.id}
               className={`rounded-2xl border bg-card p-4 flex flex-col justify-between gap-3 ${
@@ -433,6 +446,37 @@ export function CatalogoManager() {
               </div>
             </div>
           ))}
+          </div>
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
+              <span>
+                Página <strong className="text-foreground">{currentPage}</strong> de{' '}
+                <strong className="text-foreground">{totalPages}</strong> ({filtered.length}{' '}
+                productos)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-xl border border-border bg-card px-3 py-2 font-medium text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Anterior
+                </button>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 rounded-xl border border-border bg-card px-3 py-2 font-medium text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer"
+                >
+                  Siguiente
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -579,22 +623,23 @@ export function CatalogoManager() {
                       const insObj = insumos.find((i) => i.id === item.insumoId);
                       return (
                         <div key={idx} className="flex items-center gap-2">
-                          <select
-                            value={item.insumoId}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
+                          <SearchableSelect
+                            ariaLabel="Seleccionar insumo"
+                            className="flex-1"
+                            value={String(item.insumoId)}
+                            onChange={(val) => {
+                              const num = Number(val);
                               setReceta((prev) =>
-                                prev.map((r, i) => (i === idx ? { ...r, insumoId: val } : r)),
+                                prev.map((r, i) => (i === idx ? { ...r, insumoId: num } : r)),
                               );
                             }}
-                            className="flex-1 rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm"
-                          >
-                            {insumos.map((ins) => (
-                              <option key={ins.id} value={ins.id}>
-                                {ins.nombre} ({ins.unidad})
-                              </option>
-                            ))}
-                          </select>
+                            searchPlaceholder="Buscar insumo..."
+                            options={insumos.map((ins) => ({
+                              value: String(ins.id),
+                              label: ins.nombre,
+                              sublabel: ins.unidad,
+                            }))}
+                          />
                           <input
                             type="number"
                             min={1}

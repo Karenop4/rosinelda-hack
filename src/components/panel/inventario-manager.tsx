@@ -10,6 +10,7 @@ import {
   History,
   Package,
 } from 'lucide-react';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 
 interface Insumo {
   id: number;
@@ -310,18 +311,22 @@ export function InventarioManager({ isAdmin }: { isAdmin: boolean }) {
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-3">
-            <select
+            <SearchableSelect
+              ariaLabel="Filtrar por insumo"
+              className="w-60"
               value={filterInsumoId}
-              onChange={(e) => setFilterInsumoId(e.target.value)}
-              className="rounded-xl border border-input bg-card px-3 py-2 text-sm"
-            >
-              <option value="">Todos los insumos</option>
-              {insumos.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.nombre}
-                </option>
-              ))}
-            </select>
+              onChange={setFilterInsumoId}
+              placeholder="Todos los insumos"
+              searchPlaceholder="Buscar insumo..."
+              options={[
+                { value: '', label: 'Todos los insumos' },
+                ...insumos.map((i) => ({
+                  value: String(i.id),
+                  label: i.nombre,
+                  sublabel: i.unidad,
+                })),
+              ]}
+            />
             <select
               value={filterTipo}
               onChange={(e) => setFilterTipo(e.target.value)}

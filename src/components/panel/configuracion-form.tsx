@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { upload } from '@vercel/blob/client';
 import { toast } from 'sonner';
 import { Save, Upload, Loader2, ExternalLink, Film, Trash2, Sparkles } from 'lucide-react';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 
 interface ProductoOption {
   id: number;
@@ -161,18 +162,21 @@ export function ConfiguracionForm() {
             <Sparkles className="h-4 w-4 text-primary" />
             Producto del día (se destaca en la portada del sitio público)
           </label>
-          <select
+          <SearchableSelect
+            ariaLabel="Producto del día"
             value={productoDelDiaId}
-            onChange={(e) => setProductoDelDiaId(e.target.value)}
-            className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-sm"
-          >
-            <option value="">Automático (sabor más vendido de la semana)</option>
-            {productos.map((p) => (
-              <option key={p.id} value={String(p.id)}>
-                {p.nombre} ({p.categoriaNombre})
-              </option>
-            ))}
-          </select>
+            onChange={setProductoDelDiaId}
+            placeholder="Automático (sabor más vendido de la semana)"
+            searchPlaceholder="Buscar producto..."
+            options={[
+              { value: '', label: 'Automático (sabor más vendido de la semana)' },
+              ...productos.map((p) => ({
+                value: String(p.id),
+                label: p.nombre,
+                sublabel: p.categoriaNombre,
+              })),
+            ]}
+          />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
