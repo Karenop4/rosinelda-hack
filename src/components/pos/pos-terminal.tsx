@@ -92,6 +92,9 @@ export function PosTerminal() {
   const [cliTipo, setCliTipo] = useState<'cedula' | 'ruc'>('cedula');
   const [cliIdent, setCliIdent] = useState('');
   const [cliNombre, setCliNombre] = useState('');
+  const [cliEmail, setCliEmail] = useState('');
+  const [cliTelefono, setCliTelefono] = useState('');
+  const [cliDireccion, setCliDireccion] = useState('');
 
   // Cobro
   const [payModalOpen, setPayModalOpen] = useState(false);
@@ -221,6 +224,9 @@ export function PosTerminal() {
         tipoIdentificacion: cliTipo,
         identificacion: cliIdent,
         nombre: cliNombre,
+        email: cliEmail,
+        telefono: cliTelefono,
+        direccion: cliDireccion,
       }),
     });
     const data = await res.json();
@@ -233,6 +239,9 @@ export function PosTerminal() {
     setSelectedClienteId(data.cliente.id);
     setCliIdent('');
     setCliNombre('');
+    setCliEmail('');
+    setCliTelefono('');
+    setCliDireccion('');
     setNewClientModal(false);
   }
 
@@ -875,40 +884,76 @@ export function PosTerminal() {
         }}
       />
 
-      {/* Modal Nuevo Cliente */}
+      {/* Modal Nuevo Cliente (datos completos de facturación) */}
       {newClientModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-card border border-border p-6 shadow-xl">
-            <h2 className="text-lg font-bold mb-4">Nuevo Cliente (Ficticio)</h2>
+          <div className="w-full max-w-md rounded-2xl bg-card border border-border p-6 shadow-xl">
+            <h2 className="text-lg font-bold mb-4">Datos del Cliente para Factura</h2>
             <form onSubmit={handleCreateCliente} className="space-y-3">
-              <div>
-                <label className="text-xs font-medium block mb-1">Tipo</label>
-                <select
-                  value={cliTipo}
-                  onChange={(e) => setCliTipo(e.target.value as 'cedula' | 'ruc')}
-                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
-                >
-                  <option value="cedula">Cédula</option>
-                  <option value="ruc">RUC</option>
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-medium block mb-1">Tipo *</label>
+                  <select
+                    value={cliTipo}
+                    onChange={(e) => setCliTipo(e.target.value as 'cedula' | 'ruc')}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+                  >
+                    <option value="cedula">Cédula</option>
+                    <option value="ruc">RUC</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium block mb-1">
+                    Identificación *
+                  </label>
+                  <input
+                    required
+                    placeholder="10 o 13 dígitos"
+                    value={cliIdent}
+                    onChange={(e) => setCliIdent(e.target.value.replace(/\D/g, '').slice(0, 13))}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm font-mono"
+                  />
+                </div>
               </div>
               <div>
                 <label className="text-xs font-medium block mb-1">
-                  Identificación (10–13 dígitos)
+                  Nombre o Razón Social *
                 </label>
-                <input
-                  required
-                  value={cliIdent}
-                  onChange={(e) => setCliIdent(e.target.value.replace(/\D/g, '').slice(0, 13))}
-                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm font-mono"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium block mb-1">Nombre completo</label>
                 <input
                   required
                   value={cliNombre}
                   onChange={(e) => setCliNombre(e.target.value)}
+                  placeholder="Ej. María Fernanda Andrade"
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-medium block mb-1">Correo electrónico</label>
+                  <input
+                    type="email"
+                    value={cliEmail}
+                    onChange={(e) => setCliEmail(e.target.value)}
+                    placeholder="cliente@correo.com"
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium block mb-1">Teléfono</label>
+                  <input
+                    value={cliTelefono}
+                    onChange={(e) => setCliTelefono(e.target.value)}
+                    placeholder="0991234567"
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-medium block mb-1">Dirección</label>
+                <input
+                  value={cliDireccion}
+                  onChange={(e) => setCliDireccion(e.target.value)}
+                  placeholder="Ej. Av. Mariano Acosta, Ibarra"
                   className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
                 />
               </div>
@@ -924,7 +969,7 @@ export function PosTerminal() {
                   type="submit"
                   className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground cursor-pointer"
                 >
-                  Guardar
+                  Guardar cliente
                 </button>
               </div>
             </form>

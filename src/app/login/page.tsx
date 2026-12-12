@@ -117,32 +117,6 @@ export default function LoginPage() {
             <ArrowRight className="h-4 w-4" />
           </button>
         </form>
-
-        <div className="rounded-xl bg-muted p-4 space-y-2 text-xs text-muted-foreground">
-          <p className="font-semibold text-foreground">Credenciales de demostración:</p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('admin@rosinelda.test');
-                setPassword('Admin2026!');
-              }}
-              className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-medium text-foreground hover:border-primary transition cursor-pointer"
-            >
-              Llenar Admin
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('cajero@rosinelda.test');
-                setPassword('Cajero2026!');
-              }}
-              className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-medium text-foreground hover:border-secondary transition cursor-pointer"
-            >
-              Llenar Cajero
-            </button>
-          </div>
-        </div>
       </div>
     </main>
   );
