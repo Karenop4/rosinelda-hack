@@ -183,3 +183,21 @@ pnpm dev
 6. **Inventario (`/panel/inventario`):** verificar alertas de stock bajo, registrar un ingreso y revisar el **Historial de movimientos** (salidas automáticas por receta).
 7. **Facturación (`/panel/facturas`):** abrir una factura, probar impresión **80 mm / A4 con QR** y **anular** con motivo → verificar sello `ANULADA` y devolución exacta del stock.
 8. **Panel de gestión (`/panel`) y Configuración (`/panel/configuracion`):** confirmar que las métricas coinciden con las ventas completadas y probar cambiar el IVA para nuevas ventas.
+
+
+---
+
+## Seguridad, Auditoría, Empleados y Rendimiento
+
+El proyecto fue sometido a una auditoría técnica completa de seguridad, integridad de BD, trazabilidad y rendimiento:
+
+- **Trazabilidad inmutable (`audit_log`):** registro transaccional de ventas, anulaciones, cambios de precio, ingresos/ajustes de stock, configuración, empleados y accesos (`login`/`login_fallido`/`logout`), protegido con triggers SQLite `BEFORE UPDATE/DELETE` y vista de solo lectura en `/panel/auditoria` (solo `admin`).
+- **Gestión de empleados (`/panel/usuarios`):** alta, edición y activación/desactivación de cajeros y administradores con soft delete y validación de usuario activo en cada sesión.
+- **Seguridad:** `AUTH_SECRET` obligatorio en producción, rate limit de login en BD (5 intentos / 15 min), validación de magic bytes en `/api/uploads` (sin SVG), proxy `/api/media` endurecido, protección CSRF `Origin`/`Host`, `PRAGMA foreign_keys = ON` y cabeceras HTTP de seguridad en `next.config.ts`.
+- **Rendimiento y capacidad:** consultas críticas respaldadas por índices verificados con `EXPLAIN QUERY PLAN`, dashboard paralelizado (`Promise.all`), región fijada en `iad1` (`vercel.json`) y caché CDN `immutable` en `/api/media`. En pruebas locales: **2,541 req/s** en lecturas con 200 sesiones concurrentes (0 errores) y **100 % de integridad** en checkouts concurrentes.
+
+### Documentación técnica (`docs/`)
+- [Auditoría técnica completa](./docs/AUDITORIA.md)
+- [Pruebas de rendimiento, estrés y capacidad](./docs/RENDIMIENTO.md)
+- [Mapa de base de datos](./docs/db-map.md)
+- [Decisiones de arquitectura](./docs/decisiones.md)

@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { createClient } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
+import { migrate } from 'drizzle-orm/libsql/migrator';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -9,27 +10,15 @@ import { ejecutarCheckout } from '../src/server/modules/ventas/ventas.service';
 import { anularFactura } from '../src/server/modules/facturas/facturas.service';
 import { AppError } from '../src/server/lib/errors';
 
-const migrationSql = fs.readFileSync(
-  path.resolve(__dirname, '../drizzle/0000_omniscient_leader.sql'),
-  'utf-8',
-);
-
 async function createTestDb() {
   const dbPath = path.join(
     os.tmpdir(),
     `rosinelda-test-${Date.now()}-${Math.random().toString(36).slice(2)}.db`,
   );
   const client = createClient({ url: `file:${dbPath}` });
-  const statements = migrationSql
-    .split('--> statement-breakpoint')
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  for (const stmt of statements) {
-    await client.execute(stmt);
-  }
-
+  await client.execute('PRAGMA foreign_keys = ON');
   const db = drizzle(client, { schema });
+  await migrate(db, { migrationsFolder: path.resolve(__dirname, '../drizzle') });
 
   // Datos base para pruebas
   const [user] = await db
