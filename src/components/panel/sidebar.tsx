@@ -15,6 +15,8 @@ import {
   Menu,
   X,
   Store,
+  Users,
+  ShieldCheck,
 } from 'lucide-react';
 import type { SessionPayload } from '@/server/auth/session';
 import { cn } from '@/lib/utils';
@@ -34,6 +36,8 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/panel/catalogo', label: 'Catálogo', icon: IceCream, adminOnly: true },
   { href: '/panel/inventario', label: 'Inventario', icon: Package },
   { href: '/panel/promociones', label: 'Promociones', icon: Tag, adminOnly: true },
+  { href: '/panel/usuarios', label: 'Empleados', icon: Users, adminOnly: true },
+  { href: '/panel/auditoria', label: 'Auditoría', icon: ShieldCheck, adminOnly: true },
   { href: '/panel/configuracion', label: 'Configuración', icon: Settings, adminOnly: true },
 ];
 
