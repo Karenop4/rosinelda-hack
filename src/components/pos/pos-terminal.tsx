@@ -63,10 +63,7 @@ interface SaleResult {
 }
 
 function newCheckoutId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID();
-  }
-  return `chk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return globalThis.crypto.randomUUID();
 }
 
 export function PosTerminal() {
@@ -150,8 +147,10 @@ export function PosTerminal() {
   }, []);
 
   useEffect(() => {
-    loadPosData();
-    const onFocus = () => loadPosData();
+    void loadPosData();
+    const onFocus = () => {
+      void loadPosData();
+    };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [loadPosData]);
@@ -217,7 +216,7 @@ export function PosTerminal() {
     setSaleResult(null);
     setPayModalOpen(false);
     setCheckoutId(newCheckoutId());
-    loadPosData();
+    void loadPosData();
   }
 
   async function lookupClientByIdent(ident: string) {
@@ -262,7 +261,7 @@ export function PosTerminal() {
     }
   }
 
-  async function handleCreateCliente(e: React.FormEvent) {
+  async function handleCreateCliente(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (matchedClient) {
       if (!clientes.some((c) => c.id === matchedClient.id)) {
@@ -302,24 +301,30 @@ export function PosTerminal() {
     setNewClientModal(false);
   }
 
-  async function handleCheckout(e: React.FormEvent) {
+  async function handleCheckout(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (cart.length === 0 || processing) return;
     setPayError(null);
     setProcessing(true);
 
     try {
-      const pago =
-        payMethod === 'efectivo'
-          ? {
-              metodo: 'efectivo' as const,
-              montoRecibidoCentavos: Math.round(
-                Number(montoRecibidoUsd.replace(',', '.')) * 100,
-              ),
-            }
-          : payMethod === 'tarjeta'
-            ? { metodo: 'tarjeta' as const, tarjetaUltimos4: tarjetaUltimos4.trim() }
-            : { metodo: 'transferencia' as const, referencia: referencia.trim() };
+      let pago:
+        | { metodo: 'efectivo'; montoRecibidoCentavos: number }
+        | { metodo: 'tarjeta'; tarjetaUltimos4: string }
+        | { metodo: 'transferencia'; referencia: string };
+
+      if (payMethod === 'efectivo') {
+        pago = {
+          metodo: 'efectivo',
+          montoRecibidoCentavos: Math.round(
+            Number(montoRecibidoUsd.replace(',', '.')) * 100,
+          ),
+        };
+      } else if (payMethod === 'tarjeta') {
+        pago = { metodo: 'tarjeta', tarjetaUltimos4: tarjetaUltimos4.trim() };
+      } else {
+        pago = { metodo: 'transferencia', referencia: referencia.trim() };
+      }
 
       const res = await fetch('/api/ventas/checkout', {
         method: 'POST',
@@ -354,7 +359,7 @@ export function PosTerminal() {
         vueltoCentavos: data.vueltoCentavos ?? 0,
       });
       toast.success(`Venta completada · Factura ${data.factura.numero}`);
-      loadPosData();
+      void loadPosData();
     } catch {
       setPayError('Error de conexión al procesar el cobro.');
       toast.error('Error de conexión al procesar el cobro.');
@@ -797,10 +802,11 @@ export function PosTerminal() {
                 {payMethod === 'efectivo' && (
                   <div className="space-y-3">
                     <div>
-                      <label className="text-xs font-medium block mb-1">
+                      <label htmlFor="pos-monto-recibido" className="text-xs font-medium block mb-1">
                         Monto recibido (USD)
                       </label>
                       <input
+                        id="pos-monto-recibido"
                         type="number"
                         step="0.01"
                         min="0"
@@ -843,10 +849,11 @@ export function PosTerminal() {
                 {payMethod === 'tarjeta' && (
                   <div className="space-y-3">
                     <div>
-                      <label className="text-xs font-medium block mb-1">
+                      <label htmlFor="pos-tarjeta-4" className="text-xs font-medium block mb-1">
                         Últimos 4 dígitos de tarjeta de prueba
                       </label>
                       <input
+                        id="pos-tarjeta-4"
                         type="text"
                         inputMode="numeric"
                         maxLength={4}
@@ -877,10 +884,11 @@ export function PosTerminal() {
 
                 {payMethod === 'transferencia' && (
                   <div className="space-y-2">
-                    <label className="text-xs font-medium block">
+                    <label htmlFor="pos-referencia" className="text-xs font-medium block">
                       Número de referencia (6–20 caracteres alfanuméricos)
                     </label>
                     <input
+                      id="pos-referencia"
                       type="text"
                       required
                       minLength={6}
@@ -949,8 +957,11 @@ export function PosTerminal() {
             <form onSubmit={handleCreateCliente} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-medium block mb-1">Tipo *</label>
+                  <label htmlFor="cli-tipo" className="text-xs font-medium block mb-1">
+                    Tipo *
+                  </label>
                   <select
+                    id="cli-tipo"
                     value={cliTipo}
                     onChange={(e) => setCliTipo(e.target.value as 'cedula' | 'ruc')}
                     className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
@@ -960,14 +971,17 @@ export function PosTerminal() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-medium block mb-1">
+                  <label htmlFor="cli-ident" className="text-xs font-medium block mb-1">
                     Identificación *
                   </label>
                   <input
+                    id="cli-ident"
                     required
                     placeholder="10 o 13 dígitos"
                     value={cliIdent}
-                    onChange={(e) => lookupClientByIdent(e.target.value)}
+                    onChange={(e) => {
+                      void lookupClientByIdent(e.target.value);
+                    }}
                     className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm font-mono"
                   />
                 </div>
@@ -983,10 +997,11 @@ export function PosTerminal() {
                 </div>
               )}
               <div>
-                <label className="text-xs font-medium block mb-1">
+                <label htmlFor="cli-nombre" className="text-xs font-medium block mb-1">
                   Nombre o Razón Social *
                 </label>
                 <input
+                  id="cli-nombre"
                   required
                   value={cliNombre}
                   onChange={(e) => setCliNombre(e.target.value)}
@@ -996,8 +1011,11 @@ export function PosTerminal() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-medium block mb-1">Correo electrónico</label>
+                  <label htmlFor="cli-email" className="text-xs font-medium block mb-1">
+                    Correo electrónico
+                  </label>
                   <input
+                    id="cli-email"
                     type="email"
                     value={cliEmail}
                     onChange={(e) => setCliEmail(e.target.value)}
@@ -1006,8 +1024,11 @@ export function PosTerminal() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium block mb-1">Teléfono</label>
+                  <label htmlFor="cli-telefono" className="text-xs font-medium block mb-1">
+                    Teléfono
+                  </label>
                   <input
+                    id="cli-telefono"
                     value={cliTelefono}
                     onChange={(e) => setCliTelefono(e.target.value)}
                     placeholder="0991234567"
@@ -1016,8 +1037,11 @@ export function PosTerminal() {
                 </div>
               </div>
               <div>
-                <label className="text-xs font-medium block mb-1">Dirección</label>
+                <label htmlFor="cli-direccion" className="text-xs font-medium block mb-1">
+                  Dirección
+                </label>
                 <input
+                  id="cli-direccion"
                   value={cliDireccion}
                   onChange={(e) => setCliDireccion(e.target.value)}
                   placeholder="Ej. Av. Mariano Acosta, Ibarra"

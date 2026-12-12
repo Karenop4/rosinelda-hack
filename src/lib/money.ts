@@ -55,10 +55,10 @@ export function calcularTotales(
   );
 
   let descuentoCentavos = 0;
-  if (descuento && descuento.tipo === 'porcentaje') {
+  if (descuento?.tipo === 'porcentaje') {
     const bp = Math.min(10000, Math.max(0, Math.trunc(descuento.valorBp)));
     descuentoCentavos = redondearBp(subtotalCentavos * bp);
-  } else if (descuento && descuento.tipo === 'monto') {
+  } else if (descuento?.tipo === 'monto') {
     const monto = Math.max(0, Math.trunc(descuento.valorCentavos));
     descuentoCentavos = Math.min(monto, subtotalCentavos);
   }
