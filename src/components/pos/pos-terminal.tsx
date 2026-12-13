@@ -522,9 +522,11 @@ export function PosTerminal() {
             </div>
             {clientQuery.trim().length >= 2 && (
               <div className="absolute z-30 mt-1 w-full rounded-xl border border-border bg-card shadow-lg overflow-hidden text-xs">
-                {clientSearching ? (
+                {clientSearching && (
                   <p className="px-3 py-2 text-muted-foreground">Buscando...</p>
-                ) : clientResults.length > 0 ? (
+                )}
+                {!clientSearching &&
+                  clientResults.length > 0 &&
                   clientResults.map((c) => (
                     <button
                       key={c.id}
@@ -539,8 +541,8 @@ export function PosTerminal() {
                       <span className="font-medium truncate">{c.nombre}</span>
                       <span className="font-mono text-muted-foreground">{c.identificacion}</span>
                     </button>
-                  ))
-                ) : (
+                  ))}
+                {!clientSearching && clientResults.length === 0 && (
                   <button
                     type="button"
                     onClick={() => {

@@ -62,7 +62,13 @@ interface DashboardData {
   heladoDelDia: { nombre: string; unidades: number } | null;
 }
 
-export function DashboardView({ userName }: { userName: string }) {
+const METODO_LABELS: Record<'efectivo' | 'tarjeta' | 'transferencia', string> = {
+  efectivo: 'Efectivo',
+  tarjeta: 'Tarjeta',
+  transferencia: 'Transferencia',
+};
+
+export function DashboardView({ userName }: Readonly<{ userName: string }>) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [periodo, setPeriodo] = useState<'dia' | 'mes' | 'anio'>('dia');
@@ -140,12 +146,7 @@ export function DashboardView({ userName }: { userName: string }) {
   }
 
   const chartPagos = data.totalPorFormaPago.map((p) => ({
-    metodo:
-      p.formaPago === 'efectivo'
-        ? 'Efectivo'
-        : p.formaPago === 'tarjeta'
-          ? 'Tarjeta'
-          : 'Transferencia',
+    metodo: METODO_LABELS[p.formaPago],
     usd: Number((p.totalCentavos / 100).toFixed(2)),
     cantidad: p.cantidad,
   }));
@@ -453,6 +454,15 @@ export function DashboardView({ userName }: { userName: string }) {
           (Number(efectivoContadoUsd.replace(',', '.')) || 0) * 100,
         );
         const diferencia = contadoCentavos - efectivoEsperado;
+        let diffClass = 'text-destructive';
+        let diffLabel = `Faltante ${formatearDinero(diferencia)}`;
+        if (diferencia === 0) {
+          diffClass = 'text-emerald-700';
+          diffLabel = 'Cuadrado ($0.00)';
+        } else if (diferencia > 0) {
+          diffClass = 'text-amber-700';
+          diffLabel = `Sobrante +${formatearDinero(diferencia)}`;
+        }
 
         return (
           <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
@@ -520,18 +530,8 @@ export function DashboardView({ userName }: { userName: string }) {
                 />
                 <div className="flex items-center justify-between text-xs pt-1">
                   <span>Diferencia de arqueo:</span>
-                  <span
-                    className={`font-mono font-bold ${
-                      diferencia === 0
-                        ? 'text-emerald-700'
-                        : diferencia > 0
-                          ? 'text-amber-700'
-                          : 'text-destructive'
-                    }`}
-                  >
-                    {diferencia === 0
-                      ? 'Cuadrado ($0.00)'
-                      : `${diferencia > 0 ? 'Sobrante +' : 'Faltante '}${formatearDinero(diferencia)}`}
+                  <span className={`font-mono font-bold ${diffClass}`}>
+                    {diffLabel}
                   </span>
                 </div>
               </div>

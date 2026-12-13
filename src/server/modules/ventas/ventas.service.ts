@@ -323,36 +323,34 @@ export async function ejecutarCheckout(
   try {
     const result = await db.transaction(async (tx) => {
       // 5a. Descontar stock con guardia atómica
-      const descuentosAplicados: Array<{
-        insumoId: number;
-        cantidad: number;
-        stockResultante: number;
-      }> = [];
+      const descuentosAplicados = await Promise.all(
+        Array.from(cotizacion.consumoByInsumo.entries()).map(
+          async ([insumoId, cantidad]) => {
+            const [updatedInsumo] = await tx
+              .update(insumos)
+              .set({
+                stockActual: sql`${insumos.stockActual} - ${cantidad}`,
+              })
+              .where(
+                and(
+                  eq(insumos.id, insumoId),
+                  sql`${insumos.stockActual} >= ${cantidad}`,
+                ),
+              )
+              .returning({ stockActual: insumos.stockActual });
 
-      for (const [insumoId, cantidad] of cotizacion.consumoByInsumo.entries()) {
-        const [updatedInsumo] = await tx
-          .update(insumos)
-          .set({
-            stockActual: sql`${insumos.stockActual} - ${cantidad}`,
-          })
-          .where(
-            and(
-              eq(insumos.id, insumoId),
-              sql`${insumos.stockActual} >= ${cantidad}`,
-            ),
-          )
-          .returning({ stockActual: insumos.stockActual });
+            if (!updatedInsumo) {
+              throw new StockRaceError(insumoId);
+            }
 
-        if (!updatedInsumo) {
-          throw new StockRaceError(insumoId);
-        }
-
-        descuentosAplicados.push({
-          insumoId,
-          cantidad,
-          stockResultante: updatedInsumo.stockActual,
-        });
-      }
+            return {
+              insumoId,
+              cantidad,
+              stockResultante: updatedInsumo.stockActual,
+            };
+          },
+        ),
+      );
 
       // 5b. Insertar venta
       const [venta] = await tx
