@@ -21,9 +21,11 @@ export default async function ContactoPage() {
   const horario = cfg.get('horario') || 'Lunes a Domingo · 09:00 a 20:30';
   const telefono = cfg.get('telefono') || '06-295-1988';
   const whatsapp = cfg.get('whatsapp') || '593991234567';
+  const mapQuery = encodeURIComponent(`${nombre} ${direccion}`);
   const mapaUrl =
     cfg.get('mapa_url') ||
-    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${nombre} ${direccion}`)}`;
+    `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
+  const waText = encodeURIComponent(`Hola ${nombre}, tengo una consulta 🍦`);
   const redes = {
     instagram: 'https://www.instagram.com/rosinelda_ec',
     facebook: 'https://www.facebook.com/rosineldaec/?locale=es_LA',
@@ -82,7 +84,7 @@ export default async function ContactoPage() {
             </div>
             <div className="flex flex-col gap-3">
               <a
-                href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hola ${nombre}, tengo una consulta 🍦`)}`}
+                href={`https://wa.me/${whatsapp}?text=${waText}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-bold text-primary-foreground hover:opacity-90 transition"

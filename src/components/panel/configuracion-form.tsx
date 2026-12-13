@@ -26,6 +26,15 @@ interface ProductoOption {
 
 type ConfigTab = 'negocio' | 'contacto' | 'publico';
 
+function parseRedesConfig(raw?: string): { instagram?: string; facebook?: string } {
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) as { instagram?: string; facebook?: string };
+  } catch {
+    return {};
+  }
+}
+
 export function ConfiguracionForm() {
   const [tab, setTab] = useState<ConfigTab>('negocio');
   const [loading, setLoading] = useState(true);
@@ -66,38 +75,29 @@ export function ConfiguracionForm() {
       fetch('/api/productos', { cache: 'no-store' }).then((r) => r.json()),
     ])
       .then(([cfgData, prodData]) => {
-        const c = cfgData.configuracion ?? {};
-        if (c.iva_bp) setIvaPct(String(Number(c.iva_bp) / 100));
-        if (c.nombre_local) setNombreLocal(c.nombre_local);
-        if (c.ruc_local) setRucLocal(c.ruc_local);
-        if (c.direccion) setDireccion(c.direccion);
-        if (c.mapa_url) setMapaUrl(c.mapa_url);
-        if (c.telefono) setTelefono(c.telefono);
-        if (c.whatsapp) setWhatsapp(c.whatsapp);
-        if (c.horario) setHorario(c.horario);
-        if (c.historia) setHistoria(c.historia);
-        if (c.hero_image_url) setHeroImageUrl(c.hero_image_url);
-        if (c.hero_video_url) setHeroVideoUrl(c.hero_video_url);
-        if (c.producto_del_dia_id) setProductoDelDiaId(c.producto_del_dia_id);
-        if (c.fidelidad_activa !== undefined) {
-          setFidelidadActiva(c.fidelidad_activa === '1');
-        }
-        if (c.fidelidad_meta) setFidelidadMeta(c.fidelidad_meta);
-        if (c.fidelidad_premio_centavos) {
-          setFidelidadPremioUsd((Number(c.fidelidad_premio_centavos) / 100).toFixed(2));
-        }
-        if (c.redes) {
-          try {
-            const parsed = JSON.parse(c.redes) as {
-              instagram?: string;
-              facebook?: string;
-            };
-            if (parsed.instagram) setInstagram(parsed.instagram);
-            if (parsed.facebook) setFacebook(parsed.facebook);
-          } catch {
-            // ignorar JSON inválido
-          }
-        }
+        const c: Record<string, string> = cfgData.configuracion ?? {};
+        setIvaPct(c.iva_bp ? String(Number(c.iva_bp) / 100) : '15');
+        setNombreLocal(c.nombre_local ?? 'La Rosinelda');
+        setRucLocal(c.ruc_local ?? '1099999999001');
+        setDireccion(c.direccion ?? '');
+        setMapaUrl(c.mapa_url ?? '');
+        setTelefono(c.telefono ?? '');
+        setWhatsapp(c.whatsapp ?? '');
+        setHorario(c.horario ?? '');
+        setHistoria(c.historia ?? '');
+        setHeroImageUrl(c.hero_image_url ?? '');
+        setHeroVideoUrl(c.hero_video_url ?? '');
+        setProductoDelDiaId(c.producto_del_dia_id ?? '');
+        setFidelidadActiva(c.fidelidad_activa !== '0');
+        setFidelidadMeta(c.fidelidad_meta ?? '10');
+        setFidelidadPremioUsd(
+          c.fidelidad_premio_centavos
+            ? (Number(c.fidelidad_premio_centavos) / 100).toFixed(2)
+            : '1.50',
+        );
+        const redes = parseRedesConfig(c.redes);
+        if (redes.instagram) setInstagram(redes.instagram);
+        if (redes.facebook) setFacebook(redes.facebook);
 
         const activeProds = (prodData.productos ?? []).filter(
           (p: ProductoOption) => p.activo === 1,
@@ -456,7 +456,7 @@ export function ConfiguracionForm() {
                     checked={fidelidadActiva}
                     onChange={(e) => setFidelidadActiva(e.target.checked)}
                   />
-                  Activo
+                  <span>Activo</span>
                 </label>
               </div>
               {fidelidadActiva && (
