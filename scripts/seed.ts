@@ -117,12 +117,10 @@ async function seed() {
     },
   ];
 
-  for (const row of configRows) {
-    await db
-      .insert(configuracion)
-      .values(row)
-      .onConflictDoNothing({ target: configuracion.clave });
-  }
+  await db
+    .insert(configuracion)
+    .values(configRows)
+    .onConflictDoNothing({ target: configuracion.clave });
 
   // 3. Secuencia de factura
   await db
@@ -178,12 +176,10 @@ async function seed() {
     { nombre: 'Bebidas', tipo: 'bebida' as const, orden: 5 },
   ];
 
-  for (const cat of categoriasData) {
-    await db
-      .insert(categorias)
-      .values({ ...cat, activo: 1 })
-      .onConflictDoNothing({ target: categorias.nombre });
-  }
+  await db
+    .insert(categorias)
+    .values(categoriasData.map((cat) => ({ ...cat, activo: 1 })))
+    .onConflictDoNothing({ target: categorias.nombre });
 
   const allCats = await db.select().from(categorias);
   const catByName = new Map(allCats.map((c) => [c.nombre, c.id]));
@@ -208,12 +204,10 @@ async function seed() {
     { nombre: 'Salsa de Chocolate', unidad: 'ml' as const, stockActual: 180, stockMinimo: 400, costoUnitarioCentavos: 3 },
   ];
 
-  for (const ins of insumosData) {
-    await db
-      .insert(insumos)
-      .values({ ...ins, activo: 1 })
-      .onConflictDoNothing({ target: insumos.nombre });
-  }
+  await db
+    .insert(insumos)
+    .values(insumosData.map((ins) => ({ ...ins, activo: 1 })))
+    .onConflictDoNothing({ target: insumos.nombre });
 
   const allInsumos = await db.select().from(insumos);
   const insumoByName = new Map(allInsumos.map((i) => [i.nombre, i.id]));
@@ -431,39 +425,41 @@ async function seed() {
   const existingProducts = await db.select().from(productos);
   const existingByName = new Map(existingProducts.map((p) => [p.nombre, p.id]));
 
-  for (const item of productosData) {
-    const categoriaId = catByName.get(item.categoria);
-    if (!categoriaId) continue;
+  const missingProducts = productosData
+    .filter((item) => !existingByName.has(item.nombre) && catByName.has(item.categoria))
+    .map((item) => ({
+      categoriaId: catByName.get(item.categoria)!,
+      nombre: item.nombre,
+      descripcion: item.descripcion,
+      precioCentavos: item.precioCentavos,
+      imagenUrl: placeholder,
+      activo: 1,
+      destacado: item.destacado,
+    }));
 
-    let productoId = existingByName.get(item.nombre);
-    if (!productoId) {
-      const [inserted] = await db
-        .insert(productos)
-        .values({
-          categoriaId,
-          nombre: item.nombre,
-          descripcion: item.descripcion,
-          precioCentavos: item.precioCentavos,
-          imagenUrl: placeholder,
-          activo: 1,
-          destacado: item.destacado,
-        })
-        .returning({ id: productos.id });
-      productoId = inserted.id;
+  if (missingProducts.length > 0) {
+    const inserted = await db
+      .insert(productos)
+      .values(missingProducts)
+      .returning({ id: productos.id, nombre: productos.nombre });
+    for (const p of inserted) {
+      existingByName.set(p.nombre, p.id);
     }
+  }
 
-    for (const r of item.receta) {
-      const insumoId = insumoByName.get(r.insumo);
-      if (!insumoId) continue;
-      await db
-        .insert(recetas)
-        .values({
-          productoId,
-          insumoId,
-          cantidad: r.cantidad,
-        })
-        .onConflictDoNothing();
-    }
+  const recetaRows = productosData.flatMap((item) => {
+    const productoId = existingByName.get(item.nombre);
+    if (!productoId) return [];
+    return item.receta
+      .map((r) => {
+        const insumoId = insumoByName.get(r.insumo);
+        return insumoId ? { productoId, insumoId, cantidad: r.cantidad } : null;
+      })
+      .filter((r): r is { productoId: number; insumoId: number; cantidad: number } => r !== null);
+  });
+
+  if (recetaRows.length > 0) {
+    await db.insert(recetas).values(recetaRows).onConflictDoNothing();
   }
 
   // 8. Promociones (2 vigentes + 1 vencida para demostrar filtro de fechas)
