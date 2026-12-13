@@ -26,6 +26,13 @@ const ALLOWED_CONFIG_KEYS = new Set([
   'imagen_portada',
   'video_promocional',
   'producto_del_dia_id',
+  'mapa_url',
+  'hero_image_url',
+  'hero_video_url',
+  'fidelidad_activa',
+  'fidelidad_meta',
+  'fidelidad_premio_centavos',
+  'caja_cerrada_fecha',
 ]);
 
 const updateConfigSchema = z.record(z.string().min(1).max(60), z.string().max(4000));
@@ -74,15 +81,17 @@ export async function PUT(request: Request) {
         if (r.clave in data) antes[r.clave] = r.valor;
       }
 
-      for (const [clave, valor] of Object.entries(data)) {
-        await tx
-          .insert(configuracion)
-          .values({ clave, valor, updatedAt: nowIso, updatedBy: admin.userId })
-          .onConflictDoUpdate({
-            target: configuracion.clave,
-            set: { valor, updatedAt: nowIso, updatedBy: admin.userId },
-          });
-      }
+      await Promise.all(
+        Object.entries(data).map(([clave, valor]) =>
+          tx
+            .insert(configuracion)
+            .values({ clave, valor, updatedAt: nowIso, updatedBy: admin.userId })
+            .onConflictDoUpdate({
+              target: configuracion.clave,
+              set: { valor, updatedAt: nowIso, updatedBy: admin.userId },
+            }),
+        ),
+      );
 
       await registrarAuditoria(tx, {
         entidad: 'configuracion',
