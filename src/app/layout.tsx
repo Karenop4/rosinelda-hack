@@ -18,6 +18,11 @@ export const metadata: Metadata = {
   title: 'La Rosinelda · Heladería, Frutería y Cafetería desde 1988',
   description:
     'Heladería artesanal de Ibarra, Imbabura, Ecuador. Plataforma de gestión y sitio promocional.',
+  icons: {
+    icon: '/vibe/logo.svg',
+    shortcut: '/vibe/logo.svg',
+    apple: '/vibe/logo.svg',
+  },
 };
 
 export default function RootLayout({
