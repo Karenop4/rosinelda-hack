@@ -10,6 +10,10 @@ import {
   Sparkles,
   RefreshCw,
   ShoppingCart,
+  FileSpreadsheet,
+  Calculator,
+  Printer,
+  X,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -58,6 +62,8 @@ interface DashboardData {
 export function DashboardView({ userName }: { userName: string }) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [cierreOpen, setCierreOpen] = useState(false);
+  const [efectivoContadoUsd, setEfectivoContadoUsd] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -121,14 +127,38 @@ export function DashboardView({ userName }: { userName: string }) {
               : `Resumen operativo del día (${data.fecha}, hora Ecuador)`}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 no-print">
           <button
             type="button"
-            onClick={load}
+            onClick={() => {
+              void load();
+            }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-medium hover:bg-muted cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Actualizar
+          </button>
+          <a
+            href="/api/dashboard/export"
+            download
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-medium hover:bg-muted"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-primary" />
+            Exportar CSV
+          </a>
+          <button
+            type="button"
+            onClick={() => {
+              const ef =
+                data.totalPorFormaPago.find((p) => p.formaPago === 'efectivo')
+                  ?.totalCentavos ?? 0;
+              setEfectivoContadoUsd((ef / 100).toFixed(2));
+              setCierreOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-bold text-accent-foreground hover:opacity-90 cursor-pointer"
+          >
+            <Calculator className="h-3.5 w-3.5" />
+            Cierre de Caja
           </button>
           <Link
             href="/panel/pos"
@@ -311,6 +341,141 @@ export function DashboardView({ userName }: { userName: string }) {
           </div>
         </div>
       )}
+      {/* Modal Cierre de Caja / Arqueo de Turno */}
+      {cierreOpen && (() => {
+        const efectivoEsperado =
+          data.totalPorFormaPago.find((p) => p.formaPago === 'efectivo')
+            ?.totalCentavos ?? 0;
+        const tarjetaTotal =
+          data.totalPorFormaPago.find((p) => p.formaPago === 'tarjeta')
+            ?.totalCentavos ?? 0;
+        const transfTotal =
+          data.totalPorFormaPago.find((p) => p.formaPago === 'transferencia')
+            ?.totalCentavos ?? 0;
+        const contadoCentavos = Math.round(
+          (Number(efectivoContadoUsd.replace(',', '.')) || 0) * 100,
+        );
+        const diferencia = contadoCentavos - efectivoEsperado;
+
+        return (
+          <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
+            <div className="printable-receipt w-full max-w-lg rounded-2xl bg-card border border-border p-6 shadow-xl space-y-4">
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <div>
+                  <h2 className="text-lg font-bold">Cierre de Caja · La Rosinelda</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Fecha: {data.fecha} · Responsable: {userName}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCierreOpen(false)}
+                  className="no-print p-2 rounded-lg hover:bg-muted cursor-pointer"
+                  aria-label="Cerrar"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Ventas completadas hoy</span>
+                  <span className="font-bold">{data.ventasDia.cantidad}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Efectivo esperado en gaveta</span>
+                  <span className="font-mono font-bold">
+                    {formatearDinero(efectivoEsperado)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Vouchers Tarjeta</span>
+                  <span className="font-mono">{formatearDinero(tarjetaTotal)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Transferencias</span>
+                  <span className="font-mono">{formatearDinero(transfTotal)}</span>
+                </div>
+                <div className="flex justify-between text-base font-bold pt-2 border-t border-border">
+                  <span>Total recaudado del día</span>
+                  <span className="font-mono text-primary">
+                    {formatearDinero(data.ventasDia.totalCentavos)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Arqueo de efectivo físico */}
+              <div className="rounded-xl bg-muted/50 border border-border p-4 space-y-2">
+                <label
+                  htmlFor="arqueo-efectivo"
+                  className="text-xs font-semibold block"
+                >
+                  Efectivo físico contado en gaveta (USD)
+                </label>
+                <input
+                  id="arqueo-efectivo"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={efectivoContadoUsd}
+                  onChange={(e) => setEfectivoContadoUsd(e.target.value)}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm font-mono"
+                />
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span>Diferencia de arqueo:</span>
+                  <span
+                    className={`font-mono font-bold ${
+                      diferencia === 0
+                        ? 'text-emerald-700'
+                        : diferencia > 0
+                          ? 'text-amber-700'
+                          : 'text-destructive'
+                    }`}
+                  >
+                    {diferencia === 0
+                      ? 'Cuadrado ($0.00)'
+                      : `${diferencia > 0 ? 'Sobrante +' : 'Faltante '}${formatearDinero(diferencia)}`}
+                  </span>
+                </div>
+              </div>
+
+              {data.ventasPorEmpleado && data.ventasPorEmpleado.length > 0 && (
+                <div className="space-y-1.5 text-xs border-t border-border pt-3">
+                  <p className="font-semibold text-foreground">Desglose por empleado:</p>
+                  {data.ventasPorEmpleado.map((e) => (
+                    <div key={e.usuarioId} className="flex justify-between">
+                      <span>
+                        {e.nombre} ({e.cantidadVentas} vtas)
+                      </span>
+                      <span className="font-mono font-semibold">
+                        {formatearDinero(e.totalCentavos)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="no-print flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCierreOpen(false)}
+                  className="rounded-xl border border-border px-4 py-2 text-sm cursor-pointer"
+                >
+                  Cerrar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 cursor-pointer"
+                >
+                  <Printer className="h-4 w-4" />
+                  Imprimir cierre
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
