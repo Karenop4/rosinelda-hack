@@ -33,7 +33,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/panel', label: 'Resumen', icon: LayoutDashboard },
   { href: '/panel/pos', label: 'Punto de Venta', icon: ShoppingCart },
   { href: '/panel/facturas', label: 'Facturas', icon: Receipt },
-  { href: '/panel/catalogo', label: 'Catálogo', icon: IceCream, adminOnly: true },
+  { href: '/panel/catalogo', label: 'Catálogo', icon: IceCream },
   { href: '/panel/inventario', label: 'Inventario', icon: Package },
   { href: '/panel/promociones', label: 'Promociones', icon: Tag, adminOnly: true },
   { href: '/panel/usuarios', label: 'Empleados', icon: Users, adminOnly: true },
@@ -44,10 +44,10 @@ const NAV_ITEMS: NavItem[] = [
 export function PanelSidebar({
   user,
   lowStockCount = 0,
-}: {
+}: Readonly<{
   user: SessionPayload;
   lowStockCount?: number;
-}) {
+}>) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);

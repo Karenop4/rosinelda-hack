@@ -55,7 +55,7 @@ interface Producto {
   receta: RecetaItem[];
 }
 
-export function CatalogoManager() {
+export function CatalogoManager({ isAdmin = true }: Readonly<{ isAdmin?: boolean }>) {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [insumos, setInsumos] = useState<Insumo[]>([]);
@@ -164,7 +164,65 @@ export function CatalogoManager() {
     }
   }
 
-  async function handleSaveProducto(e: React.FormEvent) {
+  async function updateExistingProducto(productoId: number, precioCentavos: number): Promise<boolean> {
+    const rRes = await fetch(`/api/productos/${productoId}/receta`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: receta }),
+    });
+    if (!rRes.ok) {
+      const err = await rRes.json();
+      toast.error(err?.error?.message || 'Error al guardar la receta.');
+      return false;
+    }
+
+    const pRes = await fetch(`/api/productos/${productoId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nombre,
+        descripcion,
+        precioCentavos,
+        categoriaId,
+        imagenUrl,
+        destacado: destacado ? 1 : 0,
+        activo: activo ? 1 : 0,
+      }),
+    });
+    const pData = await pRes.json();
+    if (!pRes.ok) {
+      toast.error(pData?.error?.message || 'Error al actualizar el producto.');
+      return false;
+    }
+    toast.success('Producto actualizado correctamente.');
+    return true;
+  }
+
+  async function createNewProducto(precioCentavos: number): Promise<boolean> {
+    const res = await fetch('/api/productos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nombre,
+        descripcion,
+        precioCentavos,
+        categoriaId,
+        imagenUrl,
+        destacado: destacado ? 1 : 0,
+        activo: activo ? 1 : 0,
+        receta,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error(data?.error?.message || 'Error al crear el producto.');
+      return false;
+    }
+    toast.success('Producto creado correctamente.');
+    return true;
+  }
+
+  async function handleSaveProducto(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     const precioCentavos = Math.round(Number(precioUsd.replace(',', '.')) * 100);
     if (!Number.isFinite(precioCentavos) || precioCentavos <= 0) {
@@ -178,61 +236,10 @@ export function CatalogoManager() {
 
     setSaving(true);
     try {
-      if (editing) {
-        // Primero guardamos la receta para que al activar ya exista
-        const rRes = await fetch(`/api/productos/${editing.id}/receta`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items: receta }),
-        });
-        if (!rRes.ok) {
-          const err = await rRes.json();
-          toast.error(err?.error?.message || 'Error al guardar la receta.');
-          return;
-        }
-
-        const pRes = await fetch(`/api/productos/${editing.id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            nombre,
-            descripcion,
-            precioCentavos,
-            categoriaId,
-            imagenUrl,
-            destacado: destacado ? 1 : 0,
-            activo: activo ? 1 : 0,
-          }),
-        });
-        const pData = await pRes.json();
-        if (!pRes.ok) {
-          toast.error(pData?.error?.message || 'Error al actualizar el producto.');
-          return;
-        }
-        toast.success('Producto actualizado correctamente.');
-      } else {
-        const res = await fetch('/api/productos', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            nombre,
-            descripcion,
-            precioCentavos,
-            categoriaId,
-            imagenUrl,
-            destacado: destacado ? 1 : 0,
-            activo: activo ? 1 : 0,
-            receta,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          toast.error(data?.error?.message || 'Error al crear el producto.');
-          return;
-        }
-        toast.success('Producto creado correctamente.');
-      }
-
+      const ok = editing
+        ? await updateExistingProducto(editing.id, precioCentavos)
+        : await createNewProducto(precioCentavos);
+      if (!ok) return;
       setModalOpen(false);
       await loadData();
     } catch {
@@ -255,10 +262,10 @@ export function CatalogoManager() {
       return;
     }
     toast.success(nuevo === 1 ? 'Producto activado.' : 'Producto desactivado.');
-    loadData();
+    void loadData();
   }
 
-  async function handleCreateCategoria(e: React.FormEvent) {
+  async function handleCreateCategoria(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     const res = await fetch('/api/categorias', {
       method: 'POST',
@@ -273,7 +280,7 @@ export function CatalogoManager() {
     toast.success('Categoría creada.');
     setCatNombre('');
     setCatModalOpen(false);
-    loadData();
+    void loadData();
   }
 
   const filtered = productos.filter((p) => {
@@ -297,27 +304,31 @@ export function CatalogoManager() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Catálogo de Productos</h1>
           <p className="text-sm text-muted-foreground">
-            Administra sabores, copas, conos, toppings, bebidas, precios y recetas.
+            {isAdmin
+              ? 'Administra sabores, copas, conos, toppings, bebidas, precios y recetas.'
+              : 'Consulta el catálogo de productos, precios y disponibilidad (solo lectura).'}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setCatModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium hover:bg-muted transition cursor-pointer"
-          >
-            <FolderPlus className="h-4 w-4" />
-            Nueva categoría
-          </button>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-90 transition cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo producto
-          </button>
-        </div>
+        {isAdmin && (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setCatModalOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium hover:bg-muted transition cursor-pointer"
+            >
+              <FolderPlus className="h-4 w-4" />
+              Nueva categoría
+            </button>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-90 transition cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              Nuevo producto
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Filtros */}
@@ -362,17 +373,19 @@ export function CatalogoManager() {
       </div>
 
       {/* Lista */}
-      {loading ? (
+      {loading && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="h-40 rounded-2xl bg-muted animate-pulse" />
           ))}
         </div>
-      ) : filtered.length === 0 ? (
+      )}
+      {!loading && filtered.length === 0 && (
         <div className="rounded-2xl border border-dashed border-border p-12 text-center text-muted-foreground">
           No hay productos que coincidan con el filtro.
         </div>
-      ) : (
+      )}
+      {!loading && filtered.length > 0 && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {paginated.map((prod) => (
@@ -420,33 +433,35 @@ export function CatalogoManager() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
-                <button
-                  type="button"
-                  onClick={() => toggleActivo(prod)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-muted transition cursor-pointer"
-                >
-                  {prod.activo === 1 ? (
-                    <>
-                      <XCircle className="h-3.5 w-3.5 text-muted-foreground" />
-                      Desactivar
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
-                      Activar
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openEdit(prod)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-xs font-semibold hover:bg-primary hover:text-primary-foreground transition cursor-pointer"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Editar
-                </button>
-              </div>
+              {isAdmin && (
+                <div className="flex items-center justify-end gap-2 border-t border-border pt-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleActivo(prod)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-muted transition cursor-pointer"
+                  >
+                    {prod.activo === 1 ? (
+                      <>
+                        <XCircle className="h-3.5 w-3.5 text-muted-foreground" />
+                        Desactivar
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
+                        Activar
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEdit(prod)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-xs font-semibold hover:bg-primary hover:text-primary-foreground transition cursor-pointer"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Editar
+                  </button>
+                </div>
+              )}
             </div>
           ))}
           </div>
@@ -493,8 +508,11 @@ export function CatalogoManager() {
             <form onSubmit={handleSaveProducto} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-medium block mb-1">Nombre *</label>
+                  <label htmlFor="prod-nombre" className="text-xs font-medium block mb-1">
+                    Nombre *
+                  </label>
                   <input
+                    id="prod-nombre"
                     required
                     value={nombre}
                     onChange={(e) => setNombre(e.target.value)}
@@ -502,8 +520,11 @@ export function CatalogoManager() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-medium block mb-1">Categoría *</label>
+                  <label htmlFor="prod-cat" className="text-xs font-medium block mb-1">
+                    Categoría *
+                  </label>
                   <select
+                    id="prod-cat"
                     required
                     value={categoriaId}
                     onChange={(e) => setCategoriaId(Number(e.target.value))}
@@ -519,8 +540,11 @@ export function CatalogoManager() {
               </div>
 
               <div>
-                <label className="text-xs font-medium block mb-1">Descripción</label>
+                <label htmlFor="prod-desc" className="text-xs font-medium block mb-1">
+                  Descripción
+                </label>
                 <textarea
+                  id="prod-desc"
                   rows={2}
                   value={descripcion}
                   onChange={(e) => setDescripcion(e.target.value)}
@@ -530,10 +554,11 @@ export function CatalogoManager() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                 <div>
-                  <label className="text-xs font-medium block mb-1">
+                  <label htmlFor="prod-precio" className="text-xs font-medium block mb-1">
                     Precio sin IVA (USD) *
                   </label>
                   <input
+                    id="prod-precio"
                     type="number"
                     step="0.01"
                     min="0.01"
@@ -550,7 +575,7 @@ export function CatalogoManager() {
                       checked={destacado}
                       onChange={(e) => setDestacado(e.target.checked)}
                     />
-                    Destacado
+                    <span>Destacado</span>
                   </label>
                   <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
                     <input
@@ -558,7 +583,7 @@ export function CatalogoManager() {
                       checked={activo}
                       onChange={(e) => setActivo(e.target.checked)}
                     />
-                    Activo
+                    <span>Activo</span>
                   </label>
                 </div>
               </div>
@@ -625,7 +650,7 @@ export function CatalogoManager() {
                     {receta.map((item, idx) => {
                       const insObj = insumos.find((i) => i.id === item.insumoId);
                       return (
-                        <div key={idx} className="flex items-center gap-2">
+                        <div key={`${item.insumoId}-${idx}`} className="flex items-center gap-2">
                           <SearchableSelect
                             ariaLabel="Seleccionar insumo"
                             className="flex-1"
@@ -704,8 +729,11 @@ export function CatalogoManager() {
             <h2 className="text-lg font-bold mb-4">Nueva Categoría</h2>
             <form onSubmit={handleCreateCategoria} className="space-y-4">
               <div>
-                <label className="text-xs font-medium block mb-1">Nombre *</label>
+                <label htmlFor="cat-nombre" className="text-xs font-medium block mb-1">
+                  Nombre *
+                </label>
                 <input
+                  id="cat-nombre"
                   required
                   value={catNombre}
                   onChange={(e) => setCatNombre(e.target.value)}
@@ -713,8 +741,11 @@ export function CatalogoManager() {
                 />
               </div>
               <div>
-                <label className="text-xs font-medium block mb-1">Tipo *</label>
+                <label htmlFor="cat-tipo" className="text-xs font-medium block mb-1">
+                  Tipo *
+                </label>
                 <select
+                  id="cat-tipo"
                   value={catTipo}
                   onChange={(e) => setCatTipo(e.target.value as Categoria['tipo'])}
                   className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
