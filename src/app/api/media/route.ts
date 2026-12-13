@@ -1,44 +1,56 @@
 import { NextResponse } from 'next/server';
 import { get } from '@vercel/blob';
 
-function isValidVercelBlobUrl(rawUrl: string | null): rawUrl is string {
-  if (!rawUrl) return false;
+function isAllowedBlobUrl(rawUrl: string): URL | null {
   try {
     const parsed = new URL(rawUrl);
-    return (
-      parsed.protocol === 'https:' &&
-      parsed.hostname.endsWith('.blob.vercel-storage.com')
-    );
+    if (parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname.endsWith('.blob.vercel-storage.com')) return null;
+    if (!parsed.pathname.startsWith('/rosinelda/')) return null;
+    if (parsed.pathname.includes('..')) return null;
+    return parsed;
   } catch {
-    return false;
+    return null;
   }
 }
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const blobUrl = searchParams.get('url');
+  const rawUrl = searchParams.get('url');
 
-  if (!isValidVercelBlobUrl(blobUrl)) {
-    return NextResponse.json({ error: 'URL inválida' }, { status: 400 });
+  if (!rawUrl) {
+    return NextResponse.json(
+      { error: { code: 'INVALID_URL', message: 'Falta el parámetro url.' } },
+      { status: 400 },
+    );
+  }
+
+  const safeUrl = isAllowedBlobUrl(rawUrl);
+  if (!safeUrl) {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'FORBIDDEN_URL',
+          message: 'Solo se permiten archivos del almacenamiento oficial de La Rosinelda.',
+        },
+      },
+      { status: 403 },
+    );
   }
 
   try {
-    const result = await get(blobUrl, { access: 'private' });
+    const result = await get(safeUrl.toString(), { access: 'private' });
     if (!result || result.statusCode !== 200 || !result.stream) {
-      return NextResponse.json({ error: 'Archivo no encontrado' }, { status: 404 });
+      return NextResponse.json(
+        { error: { code: 'NOT_FOUND', message: 'Archivo no encontrado.' } },
+        { status: 404 },
+      );
     }
-
-    const rawContentType = result.blob.contentType || 'application/octet-stream';
-    const safeContentType = rawContentType.includes('svg')
-      ? 'application/octet-stream'
-      : rawContentType;
 
     return new NextResponse(result.stream, {
       status: 200,
       headers: {
-        'Content-Type': safeContentType,
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'none'; sandbox",
+        'Content-Type': result.blob.contentType || 'application/octet-stream',
         'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable',
         'CDN-Cache-Control': 'public, max-age=31536000, immutable',
         'Vercel-CDN-Cache-Control': 'public, max-age=31536000, immutable',
@@ -46,6 +58,9 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     console.error('[media] Error reading private blob:', error);
-    return NextResponse.json({ error: 'No se pudo cargar el archivo' }, { status: 500 });
+    return NextResponse.json(
+      { error: { code: 'MEDIA_ERROR', message: 'No se pudo cargar el archivo.' } },
+      { status: 500 },
+    );
   }
 }

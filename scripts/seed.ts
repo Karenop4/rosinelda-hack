@@ -74,6 +74,20 @@ async function seed() {
         rol: 'cajero',
         activo: 1,
       },
+      {
+        nombre: 'Cajero Turno Tarde',
+        email: 'cajero2@rosinelda.test',
+        passwordHash: cajeroHash,
+        rol: 'cajero',
+        activo: 1,
+      },
+      {
+        nombre: 'Cajero Fin de Semana',
+        email: 'cajero3@rosinelda.test',
+        passwordHash: cajeroHash,
+        rol: 'cajero',
+        activo: 1,
+      },
     ])
     .onConflictDoNothing({ target: usuarios.email });
 

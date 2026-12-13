@@ -1,9 +1,16 @@
+import type { Metadata } from 'next';
 import { MapPin, Clock, Phone, MessageCircle, ExternalLink } from 'lucide-react';
 import { db } from '@/server/db/client';
 import { configuracion } from '@/server/db/schema';
 import { PublicShell } from '@/components/public/public-shell';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Contacto · La Rosinelda',
+  description:
+    'Dirección, horarios, WhatsApp y redes sociales oficiales de La Rosinelda en Ibarra, Imbabura.',
+};
 
 export default async function ContactoPage() {
   const cfgRows = await db.select().from(configuracion);

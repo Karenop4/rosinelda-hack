@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { asc, eq } from 'drizzle-orm';
 import { db } from '@/server/db/client';
 import { categorias, configuracion, productos } from '@/server/db/schema';
@@ -5,6 +6,12 @@ import { formatearDinero, precioConIvaCentavos } from '@/lib/money';
 import { PublicShell } from '@/components/public/public-shell';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Menú · La Rosinelda',
+  description:
+    'Explora todos los sabores artesanales, copas, conos, toppings, bebidas y cafetería de La Rosinelda en Ibarra.',
+};
 
 export default async function MenuPage() {
   const [cats, prods, cfgRows] = await Promise.all([
@@ -64,9 +71,18 @@ export default async function MenuPage() {
                           {p.descripcion}
                         </p>
                       </div>
-                      <p className="text-lg font-extrabold text-primary">
-                        {formatearDinero(precioConIvaCentavos(p.precioCentavos, ivaBp))}
-                      </p>
+                      <div className="pt-1">
+                        <p className="text-lg font-extrabold text-primary">
+                          {formatearDinero(p.precioCentavos)}{' '}
+                          <span className="text-xs font-normal text-muted-foreground">
+                            + IVA ({(ivaBp / 100).toFixed(0)}%)
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Ref. unidad con IVA:{' '}
+                          {formatearDinero(precioConIvaCentavos(p.precioCentavos, ivaBp))}
+                        </p>
+                      </div>
                     </div>
                   </div>
                 ))}

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { and, desc, eq, gte, lte } from 'drizzle-orm';
 import { Tag } from 'lucide-react';
 import { db } from '@/server/db/client';
@@ -6,6 +7,23 @@ import { getGuayaquilDayRangeUtc } from '@/server/lib/time';
 import { PublicShell } from '@/components/public/public-shell';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Promociones · La Rosinelda',
+  description:
+    'Descubre las promociones y ofertas vigentes hoy en La Rosinelda, Ibarra.',
+};
+
+function formatFechaEs(isoDate: string): string {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('es-EC', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
 
 export default async function PromocionesPublicPage() {
   const { dateLabel } = getGuayaquilDayRangeUtc();
@@ -53,7 +71,7 @@ export default async function PromocionesPublicPage() {
                 <div className="p-5 space-y-2">
                   <span className="inline-flex items-center gap-1 rounded-full bg-accent/40 px-2.5 py-0.5 text-xs font-bold text-accent-foreground">
                     <Tag className="h-3 w-3" />
-                    Hasta {p.fechaFin}
+                    Vigente hasta el {formatFechaEs(p.fechaFin)}
                   </span>
                   <h2 className="font-bold text-lg">{p.titulo}</h2>
                   <p className="text-sm text-muted-foreground">{p.descripcion}</p>
