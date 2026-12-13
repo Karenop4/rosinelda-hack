@@ -73,6 +73,7 @@ export function PosTerminal() {
   const [fidelidadActiva, setFidelidadActiva] = useState(true);
   const [fidelidadMeta, setFidelidadMeta] = useState(10);
   const [fidelidadPremioCentavos, setFidelidadPremioCentavos] = useState(150);
+  const [cajaCerradaHoy, setCajaCerradaHoy] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState('');
@@ -139,6 +140,8 @@ export function PosTerminal() {
       if (cfg.fidelidad_premio_centavos) {
         setFidelidadPremioCentavos(Math.max(25, Number(cfg.fidelidad_premio_centavos) || 150));
       }
+      const todayEc = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+      setCajaCerradaHoy(cfg.caja_cerrada_fecha === todayEc);
 
       // Sincronizar precios en carrito si cambiaron en el catálogo
       setCart((prev) =>
@@ -660,7 +663,7 @@ export function PosTerminal() {
 
         <button
           type="button"
-          disabled={cart.length === 0}
+          disabled={cart.length === 0 || cajaCerradaHoy}
           onClick={() => {
             setPayError(null);
             setMontoRecibidoUsd((totales.totalCentavos / 100).toFixed(2));
@@ -668,7 +671,9 @@ export function PosTerminal() {
           }}
           className="w-full min-h-[48px] rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-40 transition cursor-pointer"
         >
-          Cobrar {formatearDinero(totales.totalCentavos)}
+          {cajaCerradaHoy
+            ? 'Caja cerrada por hoy'
+            : `Cobrar ${formatearDinero(totales.totalCentavos)}`}
         </button>
       </div>
     </div>

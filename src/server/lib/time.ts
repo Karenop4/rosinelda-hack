@@ -37,6 +37,73 @@ export function getGuayaquilDayRangeUtc(referenceDate: Date = new Date()): {
   };
 }
 
+export type DashboardPeriodo = 'dia' | 'mes' | 'anio';
+
+/**
+ * Devuelve el rango [startSql, endSql) en UTC (formato SQLite YYYY-MM-DD HH:MM:SS)
+ * para un periodo 'dia', 'mes' o 'anio' en zona horaria America/Guayaquil (UTC-5).
+ */
+export function getGuayaquilPeriodRangeUtc(
+  periodo: DashboardPeriodo = 'dia',
+  fechaIso?: string | null,
+): {
+  startSql: string;
+  endSql: string;
+  label: string;
+  todayLabel: string;
+} {
+  const today = getGuayaquilDayRangeUtc();
+  let year: number;
+  let month: number; // 0-indexed
+  let day: number;
+
+  if (fechaIso && /^\d{4}-\d{2}-\d{2}$/.test(fechaIso)) {
+    const [y, m, d] = fechaIso.split('-').map(Number);
+    year = y;
+    month = m - 1;
+    day = d;
+  } else {
+    const [y, m, d] = today.dateLabel.split('-').map(Number);
+    year = y;
+    month = m - 1;
+    day = d;
+  }
+
+  let startLocalMs: number;
+  let endLocalMs: number;
+  let label: string;
+
+  if (periodo === 'mes') {
+    startLocalMs = Date.UTC(year, month, 1, 0, 0, 0, 0);
+    endLocalMs = Date.UTC(year, month + 1, 1, 0, 0, 0, 0);
+    label = `${year}-${String(month + 1).padStart(2, '0')}`;
+  } else if (periodo === 'anio') {
+    startLocalMs = Date.UTC(year, 0, 1, 0, 0, 0, 0);
+    endLocalMs = Date.UTC(year + 1, 0, 1, 0, 0, 0, 0);
+    label = `${year}`;
+  } else {
+    startLocalMs = Date.UTC(year, month, day, 0, 0, 0, 0);
+    endLocalMs = Date.UTC(year, month, day + 1, 0, 0, 0, 0);
+    label = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
+  const startSql = new Date(startLocalMs - OFFSET_MS)
+    .toISOString()
+    .replace('T', ' ')
+    .slice(0, 19);
+  const endSql = new Date(endLocalMs - OFFSET_MS)
+    .toISOString()
+    .replace('T', ' ')
+    .slice(0, 19);
+
+  return {
+    startSql,
+    endSql,
+    label,
+    todayLabel: today.dateLabel,
+  };
+}
+
 export type DashboardRango = 'hoy' | '7d' | 'mes';
 
 /**

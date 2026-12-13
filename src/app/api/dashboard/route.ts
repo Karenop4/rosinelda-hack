@@ -3,6 +3,7 @@ import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
 import { db } from '@/server/db/client';
 import {
   categorias,
+  configuracion,
   insumos,
   productos,
   usuarios,
@@ -11,12 +12,24 @@ import {
 } from '@/server/db/schema';
 import { requireUser } from '@/server/auth/guard';
 import { handleApiError } from '@/server/lib/errors';
-import { getGuayaquilDayRangeUtc } from '@/server/lib/time';
+import {
+  getGuayaquilPeriodRangeUtc,
+  type DashboardPeriodo,
+} from '@/server/lib/time';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const user = await requireUser();
-    const { startSql, endSql, dateLabel } = getGuayaquilDayRangeUtc();
+    const { searchParams } = new URL(request.url);
+    const rawPeriodo = searchParams.get('periodo');
+    const periodo: DashboardPeriodo =
+      rawPeriodo === 'mes' || rawPeriodo === 'anio' ? rawPeriodo : 'dia';
+    const fechaParam = searchParams.get('fecha');
+
+    const { startSql, endSql, label, todayLabel } = getGuayaquilPeriodRangeUtc(
+      periodo,
+      fechaParam,
+    );
 
     const baseVentaConds = [
       eq(ventas.estado, 'completada'),
@@ -141,8 +154,18 @@ export async function GET() {
         },
     );
 
+    const [cfgCaja] = await db
+      .select()
+      .from(configuracion)
+      .where(eq(configuracion.clave, 'caja_cerrada_fecha'))
+      .limit(1);
+
+    const cajaCerradaHoy = cfgCaja?.valor === todayLabel;
+
     return NextResponse.json({
-      fecha: dateLabel,
+      fecha: label,
+      periodo,
+      cajaCerradaHoy,
       rol: user.rol,
       ventasDia: {
         cantidad: Number(resumenDia?.cantidadVentas ?? 0),

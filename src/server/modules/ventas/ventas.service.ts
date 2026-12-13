@@ -16,6 +16,7 @@ import {
 } from '@/server/db/schema';
 import { calcularTotales } from '@/lib/money';
 import { AppError } from '@/server/lib/errors';
+import { getGuayaquilDayRangeUtc } from '@/server/lib/time';
 import { pagoInputSchema, simularPago } from '@/server/modules/pagos/pagos.service';
 import {
   registrarAuditoria,
@@ -223,6 +224,22 @@ export async function ejecutarCheckout(
       factura: existingFactura,
       vueltoCentavos: existingIntento?.vueltoCentavos ?? 0,
     };
+  }
+
+  // 1b. Verificar si la caja de hoy está cerrada
+  const { dateLabel: todayLabel } = getGuayaquilDayRangeUtc();
+  const [cfgCaja] = await db
+    .select()
+    .from(configuracion)
+    .where(eq(configuracion.clave, 'caja_cerrada_fecha'))
+    .limit(1);
+
+  if (cfgCaja?.valor === todayLabel) {
+    throw new AppError(
+      409,
+      'CAJA_CERRADA',
+      'La caja de hoy ya fue cerrada. Un administrador puede reabrirla si es necesario.',
+    );
   }
 
   // 2. Resolver cliente (Consumidor final por defecto)

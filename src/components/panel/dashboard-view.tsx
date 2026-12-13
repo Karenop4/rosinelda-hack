@@ -10,10 +10,11 @@ import {
   Sparkles,
   RefreshCw,
   ShoppingCart,
-  FileSpreadsheet,
   Calculator,
   Printer,
   X,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -28,6 +29,8 @@ import { formatearDinero } from '@/lib/money';
 
 interface DashboardData {
   fecha: string;
+  periodo: 'dia' | 'mes' | 'anio';
+  cajaCerradaHoy: boolean;
   rol: 'admin' | 'cajero';
   ventasDia: { cantidad: number; totalCentavos: number };
   totalPorFormaPago: Array<{
@@ -62,13 +65,21 @@ interface DashboardData {
 export function DashboardView({ userName }: { userName: string }) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [periodo, setPeriodo] = useState<'dia' | 'mes' | 'anio'>('dia');
+  const [fecha, setFecha] = useState<string>('');
   const [cierreOpen, setCierreOpen] = useState(false);
   const [efectivoContadoUsd, setEfectivoContadoUsd] = useState('');
+  const [cierreLoading, setCierreLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/dashboard', { cache: 'no-store' });
+      const params = new URLSearchParams();
+      params.set('periodo', periodo);
+      if (fecha) params.set('fecha', fecha);
+      const res = await fetch(`/api/dashboard?${params.toString()}`, {
+        cache: 'no-store',
+      });
       const json = await res.json();
       if (!res.ok) {
         toast.error(json?.error?.message || 'Error al cargar métricas.');
@@ -80,7 +91,32 @@ export function DashboardView({ userName }: { userName: string }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [periodo, fecha]);
+
+  async function handleCierreAccion(accion: 'cerrar' | 'reabrir') {
+    setCierreLoading(true);
+    try {
+      const res = await fetch('/api/dashboard/cierre', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json?.error?.message || 'No se pudo actualizar el estado de la caja.');
+        return;
+      }
+      toast.success(
+        accion === 'cerrar'
+          ? 'Caja cerrada por hoy. No se permitirán nuevas ventas hasta mañana.'
+          : 'Caja reabierta correctamente.',
+      );
+      if (accion === 'cerrar') setCierreOpen(false);
+      await load();
+    } finally {
+      setCierreLoading(false);
+    }
+  }
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -138,14 +174,6 @@ export function DashboardView({ userName }: { userName: string }) {
             <RefreshCw className="h-3.5 w-3.5" />
             Actualizar
           </button>
-          <a
-            href="/api/dashboard/export"
-            download
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-medium hover:bg-muted"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-primary" />
-            Exportar CSV
-          </a>
           <button
             type="button"
             onClick={() => {
@@ -169,6 +197,75 @@ export function DashboardView({ userName }: { userName: string }) {
           </Link>
         </div>
       </div>
+
+      {/* Filtro por Día / Mes / Año */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3">
+        <div className="inline-flex rounded-xl bg-muted p-1 text-xs font-semibold">
+          {(
+            [
+              { id: 'dia', label: 'Por día' },
+              { id: 'mes', label: 'Por mes' },
+              { id: 'anio', label: 'Por año' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setPeriodo(opt.id)}
+              className={`rounded-lg px-3.5 py-1.5 transition cursor-pointer ${
+                periodo === opt.id
+                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            aria-label="Fecha de referencia"
+            value={fecha}
+            onChange={(e) => setFecha(e.target.value)}
+            className="rounded-xl border border-input bg-background px-3 py-1.5 text-xs"
+          />
+          {fecha && (
+            <button
+              type="button"
+              onClick={() => setFecha('')}
+              className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              Hoy
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Aviso de Caja Cerrada */}
+      {data.cajaCerradaHoy && (
+        <div className="rounded-2xl border border-destructive/40 bg-destructive/10 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-sm text-destructive font-semibold">
+            <Lock className="h-5 w-5 shrink-0" />
+            <span>
+              La caja de hoy está cerrada. No se permiten nuevas ventas hasta mañana.
+            </span>
+          </div>
+          {data.rol === 'admin' && (
+            <button
+              type="button"
+              disabled={cierreLoading}
+              onClick={() => {
+                void handleCierreAccion('reabrir');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-card border border-border px-3.5 py-2 text-xs font-bold text-foreground hover:bg-muted cursor-pointer disabled:opacity-50"
+            >
+              <Unlock className="h-3.5 w-3.5" />
+              Reabrir caja
+            </button>
+          )}
+        </div>
+      )}
 
       {/* 4 Tarjetas KPI */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -455,22 +552,35 @@ export function DashboardView({ userName }: { userName: string }) {
                 </div>
               )}
 
-              <div className="no-print flex justify-end gap-2 pt-2">
+              <div className="no-print flex flex-wrap justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setCierreOpen(false)}
                   className="rounded-xl border border-border px-4 py-2 text-sm cursor-pointer"
                 >
-                  Cerrar
+                  Cancelar
                 </button>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold hover:bg-muted cursor-pointer"
                 >
                   <Printer className="h-4 w-4" />
-                  Imprimir cierre
+                  Imprimir
                 </button>
+                {!data.cajaCerradaHoy && (
+                  <button
+                    type="button"
+                    disabled={cierreLoading}
+                    onClick={() => {
+                      void handleCierreAccion('cerrar');
+                    }}
+                    className="inline-flex items-center gap-2 rounded-xl bg-destructive px-4 py-2 text-sm font-semibold text-destructive-foreground hover:opacity-90 cursor-pointer disabled:opacity-50"
+                  >
+                    <Lock className="h-4 w-4" />
+                    {cierreLoading ? 'Cerrando...' : 'Cerrar caja por hoy'}
+                  </button>
+                )}
               </div>
             </div>
           </div>
