@@ -21,6 +21,9 @@ export default async function ContactoPage() {
   const horario = cfg.get('horario') || 'Lunes a Domingo · 09:00 a 20:30';
   const telefono = cfg.get('telefono') || '06-295-1988';
   const whatsapp = cfg.get('whatsapp') || '593991234567';
+  const mapaUrl =
+    cfg.get('mapa_url') ||
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${nombre} ${direccion}`)}`;
   const redes = {
     instagram: 'https://www.instagram.com/rosinelda_ec',
     facebook: 'https://www.facebook.com/rosineldaec/?locale=es_LA',
@@ -88,7 +91,7 @@ export default async function ContactoPage() {
                 Escribir por WhatsApp
               </a>
               <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${nombre} ${direccion}`)}`}
+                href={mapaUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 rounded-xl border border-border px-5 py-3 text-sm font-semibold hover:bg-muted transition"
