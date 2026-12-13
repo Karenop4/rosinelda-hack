@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import { calcularTotales, formatearDinero, type DescuentoInput } from '@/lib/money';
 import { IceCreamBuilderModal } from './ice-cream-builder';
-import { SearchableSelect } from '@/components/ui/searchable-select';
 
 interface Producto {
   id: number;
@@ -49,6 +48,7 @@ interface Cliente {
   email?: string | null;
   telefono?: string | null;
   direccion?: string | null;
+  comprasCompletadas?: number;
 }
 
 interface CartItem {
@@ -69,8 +69,10 @@ function newCheckoutId(): string {
 export function PosTerminal() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
-  const [clientes, setClientes] = useState<Cliente[]>([]);
   const [ivaBp, setIvaBp] = useState<number>(1500);
+  const [fidelidadActiva, setFidelidadActiva] = useState(true);
+  const [fidelidadMeta, setFidelidadMeta] = useState(10);
+  const [fidelidadPremioCentavos, setFidelidadPremioCentavos] = useState(150);
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState('');
@@ -86,8 +88,11 @@ export function PosTerminal() {
   const [descTipo, setDescTipo] = useState<'ninguno' | 'porcentaje' | 'monto'>('ninguno');
   const [descValor, setDescValor] = useState('');
 
-  // Cliente
-  const [selectedClienteId, setSelectedClienteId] = useState<number | undefined>(undefined);
+  // Cliente (búsqueda dinámica)
+  const [selectedCliente, setSelectedCliente] = useState<Cliente | null>(null);
+  const [clientQuery, setClientQuery] = useState('');
+  const [clientResults, setClientResults] = useState<Cliente[]>([]);
+  const [clientSearching, setClientSearching] = useState(false);
   const [newClientModal, setNewClientModal] = useState(false);
   const [cliTipo, setCliTipo] = useState<'cedula' | 'ruc'>('cedula');
   const [cliIdent, setCliIdent] = useState('');
@@ -110,16 +115,14 @@ export function PosTerminal() {
 
   const loadPosData = useCallback(async () => {
     try {
-      const [pRes, cRes, cliRes, cfgRes] = await Promise.all([
+      const [pRes, cRes, cfgRes] = await Promise.all([
         fetch('/api/productos', { cache: 'no-store' }),
         fetch('/api/categorias', { cache: 'no-store' }),
-        fetch('/api/clientes', { cache: 'no-store' }),
         fetch('/api/configuracion', { cache: 'no-store' }),
       ]);
-      const [pData, cData, cliData, cfgData] = await Promise.all([
+      const [pData, cData, cfgData] = await Promise.all([
         pRes.json(),
         cRes.json(),
-        cliRes.json(),
         cfgRes.json(),
       ]);
 
@@ -128,9 +131,14 @@ export function PosTerminal() {
       );
       setProductos(activeProds);
       setCategorias(cData.categorias ?? []);
-      setClientes(cliData.clientes ?? []);
-      const loadedIva = Number(cfgData?.configuracion?.iva_bp ?? '1500');
+      const cfg = cfgData?.configuracion ?? {};
+      const loadedIva = Number(cfg.iva_bp ?? '1500');
       if (Number.isFinite(loadedIva)) setIvaBp(loadedIva);
+      if (cfg.fidelidad_activa !== undefined) setFidelidadActiva(cfg.fidelidad_activa === '1');
+      if (cfg.fidelidad_meta) setFidelidadMeta(Math.max(2, Number(cfg.fidelidad_meta) || 10));
+      if (cfg.fidelidad_premio_centavos) {
+        setFidelidadPremioCentavos(Math.max(25, Number(cfg.fidelidad_premio_centavos) || 150));
+      }
 
       // Sincronizar precios en carrito si cambiaron en el catálogo
       setCart((prev) =>
@@ -213,7 +221,9 @@ export function PosTerminal() {
     setCart([]);
     setDescTipo('ninguno');
     setDescValor('');
-    setSelectedClienteId(undefined);
+    setSelectedCliente(null);
+    setClientQuery('');
+    setClientResults([]);
     setMontoRecibidoUsd('');
     setTarjetaUltimos4('');
     setReferencia('');
@@ -224,6 +234,49 @@ export function PosTerminal() {
     void loadPosData();
   }
 
+  // Búsqueda dinámica de clientes al escribir
+  useEffect(() => {
+    const q = clientQuery.trim();
+    if (q.length < 2) {
+      setClientResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setClientSearching(true);
+      try {
+        const res = await fetch(`/api/clientes?q=${encodeURIComponent(q)}`, {
+          cache: 'no-store',
+        });
+        const data = await res.json();
+        const found: Cliente[] = (data.clientes ?? []).filter(
+          (c: Cliente) => c.identificacion !== '9999999999999',
+        );
+        setClientResults(found);
+
+        // Si escribió una cédula/RUC completa (10 o 13 dígitos) y no existe, abrir formulario automáticamente
+        const digits = q.replace(/\D/g, '');
+        if (
+          found.length === 0 &&
+          digits === q &&
+          (digits.length === 10 || digits.length === 13)
+        ) {
+          setCliTipo(digits.length === 13 ? 'ruc' : 'cedula');
+          setCliIdent(digits);
+          setCliNombre('');
+          setCliEmail('');
+          setCliTelefono('');
+          setCliDireccion('');
+          setMatchedClient(null);
+          setNewClientModal(true);
+        }
+      } finally {
+        setClientSearching(false);
+      }
+    }, 280);
+
+    return () => clearTimeout(timer);
+  }, [clientQuery]);
+
   async function lookupClientByIdent(ident: string) {
     const clean = ident.replace(/\D/g, '').slice(0, 13);
     setCliIdent(clean);
@@ -231,19 +284,6 @@ export function PosTerminal() {
 
     if (clean.length < 10) return;
 
-    // 1. Buscar primero en la lista local
-    const localMatch = clientes.find((c) => c.identificacion === clean);
-    if (localMatch) {
-      setMatchedClient(localMatch);
-      setCliTipo(localMatch.tipoIdentificacion === 'ruc' ? 'ruc' : 'cedula');
-      setCliNombre(localMatch.nombre);
-      setCliEmail(localMatch.email ?? '');
-      setCliTelefono(localMatch.telefono ?? '');
-      setCliDireccion(localMatch.direccion ?? '');
-      return;
-    }
-
-    // 2. Consultar en Turso por si no estaba en los primeros 30
     setSearchingClient(true);
     try {
       const res = await fetch(`/api/clientes?q=${encodeURIComponent(clean)}`, {
@@ -269,10 +309,9 @@ export function PosTerminal() {
   async function handleCreateCliente(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (matchedClient) {
-      if (!clientes.some((c) => c.id === matchedClient.id)) {
-        setClientes((prev) => [...prev, matchedClient]);
-      }
-      setSelectedClienteId(matchedClient.id);
+      setSelectedCliente(matchedClient);
+      setClientQuery('');
+      setClientResults([]);
       toast.success(`Cliente seleccionado: ${matchedClient.nombre}`);
       setNewClientModal(false);
       return;
@@ -296,8 +335,9 @@ export function PosTerminal() {
       return;
     }
     toast.success('Cliente registrado.');
-    setClientes((prev) => [...prev, data.cliente]);
-    setSelectedClienteId(data.cliente.id);
+    setSelectedCliente(data.cliente);
+    setClientQuery('');
+    setClientResults([]);
     setCliIdent('');
     setCliNombre('');
     setCliEmail('');
@@ -336,7 +376,7 @@ export function PosTerminal() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           checkoutId,
-          clienteId: selectedClienteId,
+          clienteId: selectedCliente?.id,
           lineas: cart.map((i) => ({
             productoId: i.producto.id,
             cantidad: i.cantidad,
@@ -402,39 +442,119 @@ export function PosTerminal() {
         )}
       </div>
 
-      {/* Selector de cliente (buscable) */}
-      <div className="px-4 py-3 border-b border-border bg-muted/40 flex items-center gap-2">
-        <SearchableSelect
-          ariaLabel="Cliente"
-          className="flex-1"
-          value={selectedClienteId ? String(selectedClienteId) : ''}
-          onChange={(val) => setSelectedClienteId(val ? Number(val) : undefined)}
-          placeholder="Consumidor final (9999999999999)"
-          searchPlaceholder="Buscar por nombre o cédula/RUC..."
-          options={[
-            {
-              value: '',
-              label: 'Consumidor final',
-              sublabel: '9999999999999',
-            },
-            ...clientes
-              .filter((c) => c.identificacion !== '9999999999999')
-              .map((c) => ({
-                value: String(c.id),
-                label: c.nombre,
-                sublabel: c.identificacion,
-              })),
-          ]}
-        />
-        <button
-          type="button"
-          onClick={() => setNewClientModal(true)}
-          className="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-border bg-card hover:bg-muted cursor-pointer"
-          title="Nuevo cliente"
-          aria-label="Nuevo cliente"
-        >
-          <UserPlus className="h-4 w-4" />
-        </button>
+      {/* Búsqueda dinámica de cliente + Club Rosinelda */}
+      <div className="px-4 py-3 border-b border-border bg-muted/40 space-y-2">
+        {selectedCliente ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2">
+              <div className="min-w-0">
+                <p className="text-xs font-bold truncate">{selectedCliente.nombre}</p>
+                <p className="text-[11px] text-muted-foreground font-mono">
+                  {selectedCliente.identificacion}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCliente(null)}
+                className="text-xs text-muted-foreground hover:text-destructive cursor-pointer"
+                title="Cambiar a Consumidor final"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {fidelidadActiva && (
+              <div className="rounded-xl bg-accent/25 border border-border px-3 py-2 text-xs space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold flex items-center gap-1">
+                    <Sparkles className="h-3.5 w-3.5 text-primary" />
+                    Club Rosinelda
+                  </span>
+                  <span className="font-mono font-bold">
+                    {(selectedCliente.comprasCompletadas ?? 0) % fidelidadMeta} / {fidelidadMeta}{' '}
+                    compras
+                  </span>
+                </div>
+                {(selectedCliente.comprasCompletadas ?? 0) >= fidelidadMeta && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDescTipo('monto');
+                      setDescValor((fidelidadPremioCentavos / 100).toFixed(2));
+                      toast.success(
+                        `Premio Club Rosinelda aplicado (-${formatearDinero(fidelidadPremioCentavos)})`,
+                      );
+                    }}
+                    className="w-full rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-bold text-primary-foreground hover:opacity-90 cursor-pointer"
+                  >
+                    Aplicar premio (-{formatearDinero(fidelidadPremioCentavos)})
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="relative">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                aria-label="Buscar cliente por cédula, RUC o nombre"
+                value={clientQuery}
+                onChange={(e) => setClientQuery(e.target.value)}
+                placeholder="Cédula, RUC o nombre (vacío = Consumidor final)"
+                className="flex-1 rounded-xl border border-input bg-background px-3 py-2 text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setCliIdent(clientQuery.replace(/\D/g, '').slice(0, 13));
+                  setNewClientModal(true);
+                }}
+                className="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-border bg-card hover:bg-muted cursor-pointer"
+                title="Nuevo cliente"
+                aria-label="Nuevo cliente"
+              >
+                <UserPlus className="h-4 w-4" />
+              </button>
+            </div>
+            {clientQuery.trim().length >= 2 && (
+              <div className="absolute z-30 mt-1 w-full rounded-xl border border-border bg-card shadow-lg overflow-hidden text-xs">
+                {clientSearching ? (
+                  <p className="px-3 py-2 text-muted-foreground">Buscando...</p>
+                ) : clientResults.length > 0 ? (
+                  clientResults.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCliente(c);
+                        setClientQuery('');
+                        setClientResults([]);
+                      }}
+                      className="w-full text-left px-3 py-2 hover:bg-muted flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="font-medium truncate">{c.nombre}</span>
+                      <span className="font-mono text-muted-foreground">{c.identificacion}</span>
+                    </button>
+                  ))
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const digits = clientQuery.replace(/\D/g, '');
+                      setCliIdent(digits.slice(0, 13));
+                      setCliNombre(digits ? '' : clientQuery.trim());
+                      setNewClientModal(true);
+                    }}
+                    className="w-full text-left px-3 py-2.5 text-primary font-semibold hover:bg-muted cursor-pointer"
+                  >
+                    + No encontrado. Registrar &ldquo;{clientQuery.trim()}&rdquo;
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Líneas */}
@@ -855,7 +975,7 @@ export function PosTerminal() {
                   <div className="space-y-3">
                     <div>
                       <label htmlFor="pos-tarjeta-4" className="text-xs font-medium block mb-1">
-                        Últimos 4 dígitos de tarjeta de prueba
+                        Últimos 4 dígitos de la tarjeta
                       </label>
                       <input
                         id="pos-tarjeta-4"
@@ -871,18 +991,6 @@ export function PosTerminal() {
                         placeholder="Ej. 4242"
                         className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-base font-mono tracking-widest"
                       />
-                    </div>
-                    <div className="rounded-xl bg-muted p-3 text-xs text-muted-foreground space-y-1">
-                      <p className="font-semibold text-foreground">
-                        Regla del simulador de tarjetas:
-                      </p>
-                      <p>
-                        • <code>0000</code> → Rechazada (Fondos insuficientes)
-                      </p>
-                      <p>
-                        • <code>1111</code> → Rechazada (Tarjeta bloqueada)
-                      </p>
-                      <p>• Cualquier otra combinación de 4 dígitos → Aprobada</p>
                     </div>
                   </div>
                 )}

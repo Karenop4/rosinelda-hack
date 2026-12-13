@@ -32,6 +32,9 @@ export function ConfiguracionForm() {
   const [historia, setHistoria] = useState('');
   const [heroImageUrl, setHeroImageUrl] = useState('');
   const [heroVideoUrl, setHeroVideoUrl] = useState('');
+  const [fidelidadActiva, setFidelidadActiva] = useState(true);
+  const [fidelidadMeta, setFidelidadMeta] = useState('10');
+  const [fidelidadPremioUsd, setFidelidadPremioUsd] = useState('1.50');
 
   useEffect(() => {
     Promise.all([
@@ -51,6 +54,11 @@ export function ConfiguracionForm() {
         if (c.hero_image_url) setHeroImageUrl(c.hero_image_url);
         if (c.hero_video_url) setHeroVideoUrl(c.hero_video_url);
         if (c.producto_del_dia_id) setProductoDelDiaId(c.producto_del_dia_id);
+        if (c.fidelidad_activa !== undefined) setFidelidadActiva(c.fidelidad_activa === '1');
+        if (c.fidelidad_meta) setFidelidadMeta(c.fidelidad_meta);
+        if (c.fidelidad_premio_centavos) {
+          setFidelidadPremioUsd((Number(c.fidelidad_premio_centavos) / 100).toFixed(2));
+        }
 
         const activeProds = (prodData.productos ?? []).filter(
           (p: ProductoOption) => p.activo === 1,
@@ -127,6 +135,11 @@ export function ConfiguracionForm() {
           producto_del_dia_id: productoDelDiaId,
           hero_image_url: heroImageUrl,
           hero_video_url: heroVideoUrl,
+          fidelidad_activa: fidelidadActiva ? '1' : '0',
+          fidelidad_meta: String(Math.max(2, Math.trunc(Number(fidelidadMeta) || 10))),
+          fidelidad_premio_centavos: String(
+            Math.max(25, Math.round((Number(fidelidadPremioUsd.replace(',', '.')) || 1.5) * 100)),
+          ),
         }),
       });
       if (!res.ok) {
@@ -177,6 +190,53 @@ export function ConfiguracionForm() {
               })),
             ]}
           />
+        </div>
+
+        {/* Programa de Recompensas (Club Rosinelda) */}
+        <div className="rounded-xl border border-border bg-secondary/15 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold">
+              Programa de Recompensas · Club Rosinelda
+            </p>
+            <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={fidelidadActiva}
+                onChange={(e) => setFidelidadActiva(e.target.checked)}
+              />
+              Activo
+            </label>
+          </div>
+          {fidelidadActiva && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-medium block mb-1">
+                  Compras para ganar premio
+                </label>
+                <input
+                  type="number"
+                  min={2}
+                  max={50}
+                  value={fidelidadMeta}
+                  onChange={(e) => setFidelidadMeta(e.target.value)}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium block mb-1">
+                  Descuento de premio (USD)
+                </label>
+                <input
+                  type="number"
+                  step="0.25"
+                  min="0.25"
+                  value={fidelidadPremioUsd}
+                  onChange={(e) => setFidelidadPremioUsd(e.target.value)}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm font-mono"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

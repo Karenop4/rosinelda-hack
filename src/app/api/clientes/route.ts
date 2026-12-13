@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import { asc, eq, like, or } from 'drizzle-orm';
+import { asc, eq, like, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '@/server/db/client';
-import { clientes } from '@/server/db/schema';
+import { clientes, ventas } from '@/server/db/schema';
 import { requireUser } from '@/server/auth/guard';
 import { AppError, handleApiError } from '@/server/lib/errors';
 
@@ -24,21 +24,37 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const q = searchParams.get('q')?.trim();
 
-    const rows = q
-      ? await db
-          .select()
-          .from(clientes)
-          .where(
-            or(
-              like(clientes.identificacion, `%${q}%`),
-              like(clientes.nombre, `%${q}%`),
-            ),
-          )
-          .orderBy(asc(clientes.nombre))
-          .limit(20)
-      : await db.select().from(clientes).orderBy(asc(clientes.id)).limit(30);
+    if (!q) {
+      return NextResponse.json({ clientes: [] });
+    }
 
-    return NextResponse.json({ clientes: rows });
+    const rows = await db
+      .select({
+        id: clientes.id,
+        tipoIdentificacion: clientes.tipoIdentificacion,
+        identificacion: clientes.identificacion,
+        nombre: clientes.nombre,
+        email: clientes.email,
+        telefono: clientes.telefono,
+        direccion: clientes.direccion,
+        comprasCompletadas: sql<number>`coalesce((select count(*) from ${ventas} where ${ventas.clienteId} = ${clientes.id} and ${ventas.estado} = 'completada'), 0)`,
+      })
+      .from(clientes)
+      .where(
+        or(
+          like(clientes.identificacion, `%${q}%`),
+          like(clientes.nombre, `%${q}%`),
+        ),
+      )
+      .orderBy(asc(clientes.nombre))
+      .limit(10);
+
+    return NextResponse.json({
+      clientes: rows.map((r) => ({
+        ...r,
+        comprasCompletadas: Number(r.comprasCompletadas),
+      })),
+    });
   } catch (error) {
     return handleApiError(error);
   }
@@ -76,7 +92,10 @@ export async function POST(request: Request) {
       })
       .returning();
 
-    return NextResponse.json({ cliente: created }, { status: 201 });
+    return NextResponse.json(
+      { cliente: { ...created, comprasCompletadas: 0 } },
+      { status: 201 },
+    );
   } catch (error) {
     return handleApiError(error);
   }
