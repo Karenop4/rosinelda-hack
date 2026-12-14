@@ -1,6 +1,6 @@
 # La Rosinelda · Plataforma de Gestión y Sitio Promocional (VibeThon 2026)
 
-> **URL de producción:** *(reemplaza con tu URL de Vercel, ej. `https://la-rosinelda.vercel.app`)*
+> **URL de producción:** *https://rosinelda-hack.vercel.app/*
 
 Aplicación web responsiva (celular y computador) desarrollada para el reto **VibeThon 2026 · Reto Rosinelda** (IEEE Computer Society UTN SBC), que integra en un solo proyecto el **sistema de gestión** (catálogo, punto de venta, pago simulado, facturación imprimible, inventario por recetas, panel de gestión y control de roles) y el **sitio promocional público** de **La Rosinelda** (heladería, frutería y cafetería artesanal de Ibarra, Imbabura, Ecuador, desde 1988).
 
